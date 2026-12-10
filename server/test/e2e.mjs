@@ -125,6 +125,9 @@ try {
   ok("send_file rejects non-http url", r.json?.result?.isError === true, r.text.slice(0, 100));
 
   // 9. put_file validation + happy path
+  // The relay allows 10 MCP calls per second per token (rateLimit in src/index.ts) and the
+  // checks above use that up, so let the bucket refill or the next calls get a 429.
+  await new Promise((r) => setTimeout(r, 1100));
   r = await mcp({ jsonrpc: "2.0", id: 13, method: "tools/call", params: { name: "put_file", arguments: { name: "a.png" } } });
   ok("put_file requires base64 or url", r.json?.result?.isError === true && (r.json?.result?.content?.[0]?.text ?? "").includes("base64 or url"), r.text.slice(0, 100));
   r = await mcp({ jsonrpc: "2.0", id: 14, method: "tools/call", params: { name: "put_file", arguments: { base64: "AAA", url: "https://x/y.png" } } });
