@@ -18,6 +18,9 @@ Run it from Release.bat. In order, it:
      notes taken from the CHANGELOG.md entry plus a table of the app versions pinned in the
      Dockerfile. Without gh it tells you to publish the release on github.com instead.
 
+`--github-only` (no patch/minor/major) just creates the GitHub release for the version already
+pushed, e.g. after that step failed.
+
 If any check or the tests fail, nothing is committed and the version files are put back.
 --dry-run does steps 1-3 and shows what it would do, changing nothing.
 The relay's own protocol number (RELAY_VERSION in server/src/index.ts) is not touched.
@@ -209,6 +212,13 @@ def run_tests():
         raise Stop("the tests failed.")
 
 
+def repo_slug():
+    """owner/name of origin when it is a GitHub remote, so gh needn't have a default repo set."""
+    rc, url, _ = out(["git", "remote", "get-url", "origin"])
+    m = re.search(r"github\.com[:/]+([^/\s]+)/([^/\s]+?)(?:\.git)?/?$", url) if rc == 0 else None
+    return "%s/%s" % m.groups() if m else None
+
+
 def gh_ready():
     gh = shutil.which("gh")
     if gh and out([gh, "auth", "status"])[0] == 0:
@@ -218,12 +228,13 @@ def gh_ready():
 
 # ---- GitHub: wait for Actions, then publish the release ------------------------------
 
-def wait_for_actions(gh, sha, wait_minutes, appear_seconds=180):
+def wait_for_actions(gh, sha, wait_minutes, slug=None, appear_seconds=180):
     """True when every Actions run on `sha` finished green (or none ever started)."""
     started = time.time()
     last = None
     while True:
-        rc, o, e = out([gh, "run", "list", "--commit", sha, "--limit", "50",
+        rc, o, e = out([gh, "run", "list"] + (["-R", slug] if slug else []) +
+                       ["--commit", sha, "--limit", "50",
                         "--json", "databaseId,workflowName,status,conclusion,url"])
         if rc != 0:
             print("Couldn't ask GitHub about Actions runs: " + e)
@@ -253,18 +264,51 @@ def wait_for_actions(gh, sha, wait_minutes, appear_seconds=180):
         time.sleep(15)
 
 
-def publish_release(gh, tag, sha, notes):
+def publish_release(gh, tag, sha, notes, slug=None):
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8", newline="\n") as f:
         f.write(notes)
         path = f.name
     try:
-        return run([gh, "release", "create", tag, "--target", sha, "--title", "Craft Suite " + tag,
-                    "--notes-file", path]) == 0
+        return run([gh, "release", "create", tag] + (["-R", slug] if slug else []) +
+                   ["--target", sha, "--title", "Craft Suite " + tag, "--notes-file", path]) == 0
     finally:
         Path(path).unlink(missing_ok=True)
 
 
 # ---- the whole thing -----------------------------------------------------------------
+
+def github_only(args):
+    """Publish the GitHub release for the version already in package.json (its commit is pushed)."""
+    preflight()
+    version = json.loads(PKG.read_bytes().decode("utf-8-sig")).get("version")
+    if not _VERSION_RE.match(version or ""):
+        raise Stop('package.json "version" is %r.' % (version,))
+    tag = "v" + version
+    gh = gh_ready()
+    if not gh:
+        raise Stop("gh isn't installed or isn't signed in (run `gh auth login`).")
+    slug = repo_slug()
+    sha = out(["git", "log", "-1", "--format=%H", "--grep=^Release " + tag + "$"])[1]
+    if not sha:
+        raise Stop('no commit named "Release %s" found. Run a normal release first.' % tag)
+    if run(["git", "fetch", "origin"]) != 0:
+        raise Stop("couldn't fetch origin.")
+    if "origin/" + BRANCH not in out(["git", "branch", "-r", "--contains", sha])[1]:
+        raise Stop("the %s commit isn't on origin/%s yet. Push it first." % (tag, BRANCH))
+    if out([gh, "release", "view", tag] + (["-R", slug] if slug else []))[0] == 0:
+        raise Stop("the GitHub release %s already exists." % tag)
+    body = changelog_entry(CHANGELOG.read_text(encoding="utf-8"), version) if CHANGELOG.exists() else None
+    if not body or not body.strip():
+        raise Stop("CHANGELOG.md has no entry for %s." % version)
+    apps = pinned_apps(DOCKERFILE.read_text(encoding="utf-8")) if DOCKERFILE.exists() else []
+    print("Publishing the GitHub release %s for commit %s" % (tag, sha[:7]))
+    if not wait_for_actions(gh, sha, args.wait_minutes, slug):
+        raise Stop("Actions didn't finish green, so no release was made.")
+    if not publish_release(gh, tag, sha, release_notes(body, apps), slug):
+        raise Stop("creating the GitHub release failed.")
+    print("\nDone: the GitHub release %s is published." % tag)
+    return 0
+
 
 def release(args):
     preflight()
@@ -346,11 +390,11 @@ def release(args):
         print("gh isn't installed or isn't signed in, so no GitHub release was made.")
         print("Publish %s on github.com (tag %s, notes from CHANGELOG.md), or install gh and run `gh auth login`." % (tag, tag))
         return 0
-    if not wait_for_actions(gh, sha, args.wait_minutes):
+    if not wait_for_actions(gh, sha, args.wait_minutes, repo_slug()):
         print("\nNo GitHub release was made. The commit is already pushed. Once the Actions problem is sorted,")
         print("create the %s release on github.com (notes are in CHANGELOG.md)." % tag)
         return 1
-    if not publish_release(gh, tag, sha, notes):
+    if not publish_release(gh, tag, sha, notes, repo_slug()):
         print("\nCreating the GitHub release failed. The commit is already pushed; create %s on github.com." % tag)
         return 1
     print("\nDone: %s is pushed and the GitHub release is published." % tag)
@@ -359,13 +403,20 @@ def release(args):
 
 def main(argv):
     ap = argparse.ArgumentParser(prog="release.py", description="One-command release for the Craft Suite.")
-    ap.add_argument("kind", choices=["patch", "minor", "major"], help="which part of the version to bump")
+    ap.add_argument("kind", nargs="?", choices=["patch", "minor", "major"], help="which part of the version to bump")
+    ap.add_argument("--github-only", action="store_true",
+                    help="only create the GitHub release for the version already pushed (no bump, no commit)")
     ap.add_argument("--dry-run", action="store_true", help="run the checks and tests, change nothing")
     ap.add_argument("--no-github", action="store_true", help="skip the Actions wait and the GitHub release")
     ap.add_argument("--wait-minutes", type=int, default=45, help="how long to wait for Actions (default 45)")
     args = ap.parse_args(argv)
+    if args.github_only:
+        if args.kind:
+            ap.error("--github-only takes no patch/minor/major")
+    elif not args.kind:
+        ap.error("say patch, minor or major")
     try:
-        return release(args)
+        return github_only(args) if args.github_only else release(args)
     except Stop as e:
         print("\nSTOPPED: " + str(e))
         return 1
