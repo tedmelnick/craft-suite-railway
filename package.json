@@ -1,7 +1,7 @@
 {
   "name": "craft-suite-railway",
-  "version": "0.0.0",
-  "released": null,
+  "version": "0.1.0",
+  "released": "2026-12-10T04:00:41-05:00",
   "private": true,
   "type": "module",
   "dependencies": {
