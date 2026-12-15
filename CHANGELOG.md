@@ -23,6 +23,18 @@ Security hardening, part 1: the Craft Relay.
   Plain `http`, `localhost`, home-network and other private addresses are refused by the relay
   and again in the page. A deliberate local receiver can be allowed with `URL_ALLOW_HOSTS`.
 
+## [0.3.0] - 2026-12-15
+
+Security hardening, part 2: the bridge connection. **Relay owners: set `ALLOWED_ORIGINS`
+before updating** (see the README); the relay won't start without it.
+
+### Changed
+- `ALLOWED_ORIGINS` is required: only the listed Craft Suite sites can open bridge connections.
+- The bridge token is sent in the tab's first message instead of the connection URL, so it no
+  longer appears in proxy or edge logs. Relays older than this (version 4) still work: the page
+  falls back to the old way and shows the relay-update notice. Tabs left open from before the
+  update also keep working until reloaded.
+
 ## [0.1.0] - 2026-12-10
 
 First tracked release of the suite.
