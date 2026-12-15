@@ -131,6 +131,7 @@
       <li><b>Copy the project:</b> open <a href="https://github.com/tedmelnick/craft-suite-railway" rel="noopener">the Craft Suite project on GitHub</a> and click <b>Fork</b>.</li>
       <li><b>Start your relay on Railway:</b> <b>New Project &rarr; Deploy from GitHub repo</b> &rarr; your fork. In the service&rsquo;s <b>Settings</b>, set <b>Root Directory</b> to <code>server</code>.</li>
       <li><b>Make up two passwords</b> and add them in the service&rsquo;s <b>Variables</b>: <code>MCP_TOKEN</code> (32+ random characters) and <code>BRIDGE_TOKEN</code> (16+). Keep them private.</li>
+      <li><b>Say which site may connect:</b> add a third variable, <code>ALLOWED_ORIGINS</code>, set to the address of this site, e.g. <code>https://craft-suite.tedme.workers.dev</code> (no slash at the end). The relay won&rsquo;t start without it.</li>
       <li><b>Give it an address:</b> <b>Settings &rarr; Networking &rarr; Generate Domain</b>. You&rsquo;ll get something like <code>https://your-relay.up.railway.app</code>.</li>
       <li><b>Connect Claude:</b> in Claude, <b>Settings &rarr; Connectors &rarr; Add custom connector</b>. URL: your relay&rsquo;s address followed by <code>/mcp</code>. Header: <code>Authorization: Bearer &lt;your MCP_TOKEN&gt;</code>.</li>
     </ol>

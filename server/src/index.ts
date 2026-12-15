@@ -14,12 +14,16 @@ const PORT = parseInt(process.env.PORT ?? "8080", 10);
 // site, so always current) compares it with the version it expects and tells the
 // user when their relay needs updating (bridge/loader.js, RELAY_LATEST / RELAY_REQUIRED).
 // Bump it whenever this server changes; relays before it existed send none (= 1).
-const RELAY_VERSION = 3;
+const RELAY_VERSION = 4;
 
 const MCP_TOKEN = process.env.MCP_TOKEN ?? "";
 const BRIDGE_TOKEN = process.env.BRIDGE_TOKEN ?? "";
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "*")
-  .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+// Sites allowed to open bridge connections (comma-separated origins, e.g.
+// "https://craft-suite.tedme.workers.dev,https://craft-suite-production-d671.up.railway.app").
+// Required: without it any web page holding the bridge token could connect.
+// "*" still turns the check off, but only when set on purpose.
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
+  .split(",").map((s) => s.trim().toLowerCase().replace(/\/+$/, "")).filter(Boolean);
 const CALL_TIMEOUT_MS = parseInt(process.env.CALL_TIMEOUT_MS ?? "20000", 10);
 // Most browser tabs the relay will connect at once (env MAX_TABS, default 20).
 const MAX_TABS = Math.max(1, parseInt(process.env.MAX_TABS ?? "20", 10) || 20);
@@ -38,6 +42,13 @@ if (!MCP_TOKEN || MCP_TOKEN.length < 32) {
 if (!BRIDGE_TOKEN || BRIDGE_TOKEN.length < 16) {
   console.error("BRIDGE_TOKEN must be set to at least 16 characters");
   process.exit(1);
+}
+if (ALLOWED_ORIGINS.length === 0) {
+  console.error("ALLOWED_ORIGINS must be set to the Craft Suite site address(es) that may connect, e.g. https://craft-suite.tedme.workers.dev (comma-separated for more than one; \"*\" allows any site)");
+  process.exit(1);
+}
+if (ALLOWED_ORIGINS.includes("*")) {
+  console.error("warning: ALLOWED_ORIGINS is \"*\": any web page with the bridge token can connect");
 }
 
 function log(ev: string, fields: Record<string, unknown> = {}) {
@@ -157,6 +168,20 @@ const httpServer = app.listen(PORT, () => {
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
 
+// The bridge token arrives in the tab's first ("hello") message, not in the
+// URL, so it never shows up in proxy or edge logs. Old bridges that still put
+// it in the URL (?token=) are accepted for now and logged as legacy.
+const HELLO_TIMEOUT_MS = 5_000;
+// Sockets that are open but haven't sent a valid hello yet, capped so they
+// can't pile up.
+const MAX_PENDING_HELLOS = 50;
+let pendingHellos = 0;
+
+function rejectUpgrade(socket: import("node:stream").Duplex, status: string) {
+  socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+  socket.destroy();
+}
+
 httpServer.on("upgrade", (req, socket, head) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (url.pathname !== "/bridge") {
@@ -164,29 +189,47 @@ httpServer.on("upgrade", (req, socket, head) => {
     return;
   }
   const key = clientKey(req.headers, req.socket.remoteAddress);
-  if (bridgeFailures.blocked(key)) {
-    socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
-    socket.destroy();
-    return;
-  }
+  if (bridgeFailures.blocked(key)) { rejectUpgrade(socket, "429 Too Many Requests"); return; }
   // Origin allowlist: a rogue page must not open a bridge socket.
-  const origin = (req.headers.origin ?? "").toLowerCase();
+  const origin = (req.headers.origin ?? "").toLowerCase().replace(/\/+$/, "");
   const allowAll = ALLOWED_ORIGINS.includes("*");
   const originOk = allowAll || (origin !== "" && ALLOWED_ORIGINS.includes(origin));
-  const token = url.searchParams.get("token") ?? "";
-  if (!originOk || !token || !tokensMatch(token, BRIDGE_TOKEN)) {
+  const urlToken = url.searchParams.get("token");
+  if (!originOk || (urlToken !== null && !tokensMatch(urlToken, BRIDGE_TOKEN))) {
     bridgeFailures.record(key);
-    log("bridge_rejected", { origin: origin.slice(0, 120) });
-    socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
-    socket.destroy();
+    log("bridge_rejected", { origin: origin.slice(0, 120), reason: originOk ? "token" : "origin" });
+    rejectUpgrade(socket, "403 Forbidden");
     return;
   }
+  const legacyToken = urlToken !== null; // already checked above
+  if (!legacyToken && pendingHellos >= MAX_PENDING_HELLOS) { rejectUpgrade(socket, "503 Service Unavailable"); return; }
+
   wss.handleUpgrade(req, socket, head, (ws) => {
+    if (!legacyToken) pendingHellos++;
+    let counted = !legacyToken;
+    const release = () => { if (counted) { counted = false; pendingHellos--; } };
+    const helloTimer = setTimeout(() => {
+      release();
+      bridgeFailures.record(key);
+      log("bridge_rejected", { origin: origin.slice(0, 120), reason: "no hello" });
+      ws.close(1008, "no hello");
+    }, HELLO_TIMEOUT_MS);
+    ws.once("close", () => { clearTimeout(helloTimer); release(); });
+
     ws.once("message", (raw) => {
+      clearTimeout(helloTimer);
+      release();
       let msg: any;
       try { msg = JSON.parse(String(raw)); } catch { ws.close(1003, "bad json"); return; }
       if (msg?.type !== "hello" || typeof msg.app !== "string") {
         ws.close(1003, "expected hello first");
+        return;
+      }
+      if (!legacyToken && !(typeof msg.token === "string" && msg.token.length > 0 && tokensMatch(msg.token, BRIDGE_TOKEN))) {
+        bridgeFailures.record(key);
+        log("bridge_rejected", { origin: origin.slice(0, 120), reason: "token" });
+        try { ws.send(JSON.stringify({ type: "error", message: "wrong bridge token" })); } catch { /* closing */ }
+        ws.close(1008, "wrong bridge token");
         return;
       }
       let sessionId: string;
@@ -197,7 +240,7 @@ httpServer.on("upgrade", (req, socket, head) => {
         ws.close(1013, "too many tabs");
         return;
       }
-      log("tab_connected", { session: sessionId, app: String(msg.app).slice(0, 40), version: String(msg.version ?? "?").slice(0, 40), tab: String(msg.tabId ?? "?").slice(0, 40) });
+      log("tab_connected", { session: sessionId, app: String(msg.app).slice(0, 40), version: String(msg.version ?? "?").slice(0, 40), tab: String(msg.tabId ?? "?").slice(0, 40), legacyToken });
       ws.send(JSON.stringify({ type: "welcome", sessionId, relayVersion: RELAY_VERSION }));
 
       ws.on("message", (raw) => {

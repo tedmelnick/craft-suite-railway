@@ -281,6 +281,7 @@
   }
 
   /* ---------- websocket ---------- */
+  var legacyRelays = {}; // relay URL -> true once it only took the token in the URL
   function connect(url, token) {
     dbg("connect requested, url:", url, "token length:", token.length);
     closeSocket(false);
@@ -290,8 +291,12 @@
       // A relative RELAY_URL ("/relay") is same-origin: nginx proxies /relay/
       // to craft-relay, so deployments work without knowing its public domain.
       if (/^\/[^/]/.test(url)) url = location.origin + url;
-      var wsUrl = url.replace(/^http(s?):\/\//, "ws$1://").replace(/\/+$/, "") + "/bridge?token=" + encodeURIComponent(token);
-      dbg("opening websocket:", wsUrl.replace(/token=[^&]*/, "token=***"));
+      // The token goes in the first message (hello), not the URL, so proxy logs
+      // never see it. A relay older than version 4 only reads it from the URL:
+      // if one refuses the connection outright, retry once the old way.
+      var legacy = !!legacyRelays[url];
+      var wsUrl = url.replace(/^http(s?):\/\//, "ws$1://").replace(/\/+$/, "") + "/bridge" + (legacy ? "?token=" + encodeURIComponent(token) : "");
+      dbg("opening websocket:", wsUrl.replace(/token=[^&]*/, "token=***"), legacy ? "(old relay: token in URL)" : "");
       ws = new WebSocket(wsUrl);
     } catch (e) {
       dbg("websocket constructor failed:", e && e.message);
@@ -300,10 +305,14 @@
       return;
     }
     state.ws = ws;
+    var opened = false;
     ws.onopen = function () {
+      opened = true;
       dbg("socket open, sending hello", { app: APP, version: state.version, tabId: state.tabId });
       state.backoff = 1000;
-      ws.send(JSON.stringify({ type: "hello", app: APP, version: state.version, tabId: state.tabId }));
+      var hello = { type: "hello", app: APP, version: state.version, tabId: state.tabId };
+      if (!legacy) hello.token = token;
+      ws.send(JSON.stringify(hello));
     };
     ws.onmessage = function (ev) {
       var m;
@@ -323,6 +332,16 @@
       dbg("socket closed:", ev.code, ev.reason);
       state.sessionId = null;
       if (state.manualClose) { setStatus("idle"); return; }
+      if (!opened && !legacy && state.ws === ws) {
+        // Refused before opening: maybe a relay older than version 4. Try once
+        // with the token in the URL; a current relay refuses that the same way
+        // if the real problem is the origin or the token.
+        legacyRelays[url] = true;
+        dbg("relay refused the connection; retrying the old way (token in URL)");
+        connect(url, token);
+        return;
+      }
+      if (ev.code === 1008) setNote(ev.reason || "the relay refused this connection (check the bridge token)");
       setStatus("reconnecting");
       setTimeout(function () {
         if (state.status === "reconnecting") {
@@ -484,7 +503,7 @@
    * relays from before that send none, which counts as 1. This file is served by
    * the site, so it always knows the newest relay. Bump RELAY_LATEST with every
    * relay change; raise RELAY_REQUIRED only when an older relay would actually fail. */
-  var RELAY_LATEST = 3, RELAY_REQUIRED = 1;
+  var RELAY_LATEST = 4, RELAY_REQUIRED = 1;
   var relayEl, fabEl;
   function showRelayNotice(v) {
     if (!relayEl) return;
