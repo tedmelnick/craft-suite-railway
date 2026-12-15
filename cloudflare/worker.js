@@ -46,11 +46,19 @@ const HASHED = /^(photocraft|pdfcraft|vectorcraft|cadcraft|deckcraft|gridcraft|s
 // Files a visitor never needs.
 const HIDDEN = /(^|\/)(\.htaccess|_headers|_redirects|_manifest\.json|[^/]*\.trunk-lock)$/;
 
+// Security headers: keep in step with nginx/templates/default.conf.template and
+// split_assets.py. The CSP is REPORT-ONLY: it logs, it doesn't block.
+const CSP_REPORT_ONLY = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: wss: blob: data:; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+
 function baseHeaders(h) {
   h.set("Cross-Origin-Opener-Policy", "same-origin");
   h.set("Cross-Origin-Embedder-Policy", "require-corp");
   h.set("Cross-Origin-Resource-Policy", "same-origin");
   h.set("X-Content-Type-Options", "nosniff");
+  h.set("X-Frame-Options", "SAMEORIGIN");
+  h.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  h.set("Strict-Transport-Security", "max-age=31536000");
+  h.set("Content-Security-Policy-Report-Only", CSP_REPORT_ONLY);
   return h;
 }
 
