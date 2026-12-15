@@ -6,6 +6,7 @@ import { TabRegistry } from "./registry.js";
 import { Denylist } from "./denylist.js";
 import { buildServer } from "./tools.js";
 import { WindowLimiter, clientKey } from "./limits.js";
+import { parseAllowHosts } from "./urlpolicy.js";
 
 // ---------- configuration ----------
 const PORT = parseInt(process.env.PORT ?? "8080", 10);
@@ -25,6 +26,9 @@ const MAX_TABS = Math.max(1, parseInt(process.env.MAX_TABS ?? "20", 10) || 20);
 const DENYLIST_EXTRA = process.env.DENYLIST ?? "";
 // Failed logins (/mcp) and failed bridge connections allowed per client per
 // minute before that client is refused with 429 for the rest of the minute.
+// Hosts send_file / put_file may use even though they are local or plain http
+// (comma-separated host or host:port), e.g. a local receiver. Empty by default.
+const URL_ALLOW_HOSTS = parseAllowHosts(process.env.URL_ALLOW_HOSTS ?? "");
 const AUTH_FAIL_LIMIT = Math.max(1, parseInt(process.env.AUTH_FAIL_LIMIT ?? "20", 10) || 20);
 
 if (!MCP_TOKEN || MCP_TOKEN.length < 32) {
@@ -111,7 +115,7 @@ async function handleMcp(req: express.Request, res: express.Response) {
     return;
   }
   // Stateless Streamable HTTP: a fresh server+transport per request.
-  const server = buildServer(registry, denylist, log);
+  const server = buildServer(registry, denylist, log, URL_ALLOW_HOSTS);
   try {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => { void transport.close(); void server.close(); });

@@ -4,6 +4,7 @@
  *  - failed logins and failed bridge connections are rate-limited per client
  *  - file names and upload URLs are not written to the relay's log
  *  - errors never show stack traces, even without NODE_ENV=production
+ *  - send_file / put_file refuse local, private and plain-http URLs
  * Later sections are added by later fixes; each section says which.
  */
 import { spawn } from "node:child_process";
@@ -60,7 +61,7 @@ export async function fakeTab(base, answer, connect = (u) => new WebSocket(`${u}
   return { ws, seen };
 }
 
-const relay = startRelay({ NODE_ENV: "" });
+const relay = startRelay({ NODE_ENV: "", URL_ALLOW_HOSTS: "localhost:8765" });
 await sleep(1500);
 
 try {
@@ -100,8 +101,23 @@ try {
   ok("log has no file names", !relay.logs.includes("Smith-John"));
   ok("log has no URL signatures or query strings", !/SECRETSIG|X-Amz|sig=/.test(relay.logs));
   ok("log still records the calls", (relay.logs.match(/"ev":"tool"/g) ?? []).length >= 3);
-  tab.ws.close();
+
+  // --- Fix 06: URL rules for send_file / put_file -------------------------------
+  const before = tab.seen.length;
+  r = await mcpCall(30, "put_file", { url: "https://192.168.1.1/router-backup.cfg" });
+  ok("put_file to a private address refused by the relay", r.json?.result?.isError === true && r.json.result.content[0].text.includes("private-network"), r.text.slice(0, 160));
+  r = await mcpCall(31, "send_file", { path: "/a.pdf", url: "http://example.com/upload" });
+  ok("send_file to plain http refused", r.json?.result?.isError === true && r.json.result.content[0].text.includes("https"), r.text.slice(0, 160));
+  ok("refused calls never reached the tab", tab.seen.length === before, `${tab.seen.length} vs ${before}`);
+  r = await mcpCall(32, "send_file", { path: "/a.pdf", url: "http://localhost:8765/in" });
   await sleep(100);
+  const last = tab.seen[tab.seen.length - 1];
+  ok("allow-listed local receiver goes through, flagged for the page", r.json?.result?.isError !== true && last?.tool === "send_file" && last.args.allowListed === true, JSON.stringify(last?.args ?? {}));
+  r = await mcpCall(33, "put_file", { url: "https://shelf/clip.mp4" });
+  await sleep(100);
+  ok("shared shelf still works", tab.seen[tab.seen.length - 1]?.args?.url === "https://shelf/clip.mp4");
+  tab.ws.close();
+  await sleep(1100); // let the 10 calls/second bucket refill
 
   // --- Fix 03: failed logins / bridge connections limited per client ----------
   const strict = startRelay({ AUTH_FAIL_LIMIT: "3" }, PORT + 1);

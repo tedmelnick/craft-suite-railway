@@ -94,6 +94,28 @@
     } catch (e) { /* not a URL */ }
     return null;
   }
+  /* Second check (the relay checks first) on URLs the page fetches from or
+   * uploads to: https to a public host only. Refuses http, credentials in the
+   * URL, private/loopback/link-local IPs and local-only names, so a tool call
+   * can't reach the user's home network. The relay marks hosts its owner
+   * listed in URL_ALLOW_HOSTS with allowListed. Returns a problem or null. */
+  function urlProblem(raw) {
+    var u;
+    try { u = new URL(raw); } catch (e) { return "not a valid absolute URL"; }
+    var h = u.hostname.toLowerCase();
+    if (u.protocol !== "https:") return "only https URLs are allowed";
+    if (u.username || u.password) return "URLs with a user name or password are not allowed";
+    if (h === "localhost" || h.indexOf(".") === -1 || /\.(localhost|local|lan|internal|intranet|home|home\.arpa|corp|private)$/.test(h)) return h + " is a local address";
+    var m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
+    if (m) {
+      var a = +m[1], b = +m[2];
+      if (a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+          (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19))) {
+        return h + " is a private-network address";
+      }
+    }
+    return null;
+  }
   function baseName(p) { return String(p || "file").split(/[\\/]/).pop() || "file"; }
   function toBytes(b) {
     if (b instanceof Error) throw b;
@@ -371,6 +393,15 @@
     var shelfIn = tool === "put_file" ? shelfName(args.url) : null;          // shelf -> app
     var shelfOut = tool === "send_file" ? shelfName(args.url) : null;        // app -> shelf
     var shelfRead = tool === "get_file" ? shelfName(args.path) : null;       // shelf -> conversation
+    var outsideUrl = (tool === "send_file" && shelfOut == null) || (tool === "put_file" && args.url && shelfIn == null) ? args.url : null;
+    if (outsideUrl != null && args.allowListed !== true) {
+      var problem = urlProblem(outsideUrl);
+      if (problem) {
+        pushLog({ t: Date.now(), tool: tool, err: "url refused" });
+        reply(m.id, false, tool + " refused: " + problem);
+        return;
+      }
+    }
     if (((tool === "get_file" && shelfRead == null) || tool === "send_file") && !adapter.listFiles) {
       reply(m.id, false, "this app's adapter has no file API; use its own save/export commands");
       return;

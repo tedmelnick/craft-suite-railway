@@ -3,6 +3,7 @@ import { z } from "zod";
 import crypto from "node:crypto";
 import type { TabRegistry } from "./registry.js";
 import type { Denylist } from "./denylist.js";
+import { checkTransferUrl } from "./urlpolicy.js";
 
 const IMAGE_MAX_BYTES = 1_000_000; // PRD: cap previews at 1 MB
 const FILE_MAX_BYTES = 512 * 1024; // default cap for base64 file payloads
@@ -27,7 +28,7 @@ function safeJson(value: unknown): string {
   return s;
 }
 
-export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev: string, fields: Record<string, unknown>) => void): McpServer {
+export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev: string, fields: Record<string, unknown>) => void, urlAllowHosts: string[] = []): McpServer {
   const server = new McpServer({ name: "craft-relay", version: "0.1.0" });
 
   server.registerTool(
@@ -204,23 +205,21 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
     "send_file",
     {
       title: "Upload a file from the app to a URL",
-      description: "Upload a file from the app's in-browser file table to a URL you supply (presigned PUT, upload endpoint, local receiver). Best for large media: bytes never enter the conversation. To hand a file to ANOTHER Craft app tab, use url https://shelf/<name> (or just https://shelf/ to keep the file name): it goes on the suite's shared shelf in the browser, then put_file with that url in the other tab. Blocked by the page's read-only mode.",
+      description: "Upload a file from the app's in-browser file table to an https URL you supply (presigned PUT, upload endpoint; local and private-network addresses are refused unless the relay lists them in URL_ALLOW_HOSTS). Best for large media: bytes never enter the conversation. To hand a file to ANOTHER Craft app tab, use url https://shelf/<name> (or just https://shelf/ to keep the file name): it goes on the suite's shared shelf in the browser, then put_file with that url in the other tab. Blocked by the page's read-only mode.",
       inputSchema: {
         path: z.string().describe("Path from list_files"),
-        url: z.string().describe("http(s) URL to upload to, or https://shelf/<name> to share with other app tabs"),
+        url: z.string().describe("https URL to upload to, or https://shelf/<name> to share with other app tabs"),
         method: z.enum(["PUT", "POST"]).optional().describe("HTTP method (default PUT)"),
         session: z.string().optional(),
       },
     },
     async ({ path, url, method, session }) => {
-      let parsed: URL;
-      try { parsed = new URL(url); } catch { return errResult("url is not a valid absolute URL"); }
-      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-        return errResult("only http(s) upload URLs are allowed");
-      }
+      const check = checkTransferUrl(url, urlAllowHosts);
+      if (!check.ok) return errResult(check.error);
+      const parsed = check.url;
       const tab = registry.resolveTarget(session);
       try {
-        const result = (await registry.call(tab.sessionId, "send_file", { path, url, method: method ?? "PUT" })) as
+        const result = (await registry.call(tab.sessionId, "send_file", { path, url, method: method ?? "PUT", allowListed: check.allowListed })) as
           | { ok: boolean; status?: number; bytes?: number }
           | { error: string };
         const ok = !("error" in result) && result.ok !== false;
@@ -242,7 +241,7 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
       inputSchema: {
         name: z.string().optional().describe("File name (required with base64; derived from the URL otherwise)"),
         base64: z.string().optional().describe("File contents, base64 (max ~6 MB decoded)"),
-        url: z.string().optional().describe("http(s) URL the page fetches directly, or https://shelf/<name>"),
+        url: z.string().optional().describe("https URL the page fetches directly (public hosts only), or https://shelf/<name>"),
         session: z.string().optional(),
       },
     },
@@ -253,15 +252,16 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
       if (base64 && base64.length > PUT_FILE_MAX_B64) {
         return errResult(`base64 payload is ${base64.length} chars (cap ${PUT_FILE_MAX_B64}); host the file and pass its url instead`);
       }
+      let allowListed = false;
       if (url) {
-        let parsed: URL;
-        try { parsed = new URL(url); } catch { return errResult("url is not a valid absolute URL"); }
-        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return errResult("only http(s) urls are allowed");
+        const check = checkTransferUrl(url, urlAllowHosts);
+        if (!check.ok) return errResult(check.error);
+        allowListed = check.allowListed;
       }
       const tab = registry.resolveTarget(session);
       try {
         const result = (await registry.call(tab.sessionId, "put_file", {
-          name: name ?? null, base64: base64 ?? null, url: url ?? null,
+          name: name ?? null, base64: base64 ?? null, url: url ?? null, allowListed,
         })) as { error?: string } & Record<string, unknown>;
         const ok = !result.error;
         // Never log the URL: pre-signed links carry their signature in the query.
