@@ -6,6 +6,7 @@
  *  - errors never show stack traces, even without NODE_ENV=production
  *  - send_file / put_file refuse local, private and plain-http URLs
  *  - the relay won't start without ALLOWED_ORIGINS
+ *  - the bridge token travels in the hello message, not the URL
  * Later sections are added by later fixes; each section says which.
  */
 import { spawn } from "node:child_process";
@@ -49,7 +50,7 @@ const mcpCall = async (id, name, args, base = BASE) => {
 };
 
 /** A fake app tab that answers every request with `answer(request)`. */
-export async function fakeTab(base, answer, connect = (u) => new WebSocket(`${u}/bridge?token=${BRIDGE_TOKEN}`, { origin: ORIGIN })) {
+export async function fakeTab(base, answer, connect = (u) => new WebSocket(`${u}/bridge`, { origin: ORIGIN })) {
   const ws = connect(base.replace("http", "ws"));
   const seen = [];
   ws.on("message", (raw) => {
@@ -148,6 +149,33 @@ try {
   } finally {
     strict.kill("SIGTERM");
   }
+
+  // --- Fix 08: token in the hello message ---------------------------------------
+  const helloTry = (hello, { query = "", wait = 1500 } = {}) => new Promise((res) => {
+    const w = new WebSocket(`${BASE.replace("http", "ws")}/bridge${query}`, { origin: ORIGIN });
+    const got = [];
+    w.on("message", (raw) => got.push(JSON.parse(String(raw))));
+    w.on("open", () => { if (hello) w.send(JSON.stringify(hello)); });
+    w.on("close", (code, reason) => res({ code, reason: String(reason), got }));
+    w.on("unexpected-response", (_q, resp) => res({ code: resp.statusCode, got }));
+    w.on("error", () => {});
+    setTimeout(() => { res({ code: "open", got }); w.close(); }, wait);
+  });
+  const base = { type: "hello", app: "pdfcraft", version: "v0.21.1", tabId: "t" };
+  let h = await helloTry({ ...base, token: BRIDGE_TOKEN });
+  ok("token in hello: welcome", h.got.some((m) => m.type === "welcome"), JSON.stringify(h));
+  h = await helloTry({ ...base });
+  ok("hello without token: closed 1008", h.code === 1008 && !h.got.some((m) => m.type === "welcome"), JSON.stringify(h));
+  h = await helloTry({ ...base, token: "wrong-wrong-wrong-wrong" });
+  ok("hello with wrong token: closed 1008 with a message", h.code === 1008 && h.got.some((m) => m.type === "error"), JSON.stringify(h));
+  h = await helloTry(null, { wait: 7000 });
+  ok("no hello within 5 s: closed", h.code === 1008 && h.reason === "no hello", JSON.stringify(h));
+  h = await helloTry({ ...base }, { query: `?token=${BRIDGE_TOKEN}` });
+  ok("old bridges (token in URL) still connect", h.got.some((m) => m.type === "welcome"), JSON.stringify(h));
+  h = await helloTry({ ...base, token: BRIDGE_TOKEN }, { query: "?token=wrong" });
+  ok("a wrong token in the URL is refused before upgrading", h.code === 403, JSON.stringify(h));
+  ok("relay log marks legacy connections", relay.logs.includes('"legacyToken":true') && relay.logs.includes('"legacyToken":false'));
+  ok("bridge token never appears in the log", !relay.logs.includes(BRIDGE_TOKEN));
 
   // --- Fix 07: ALLOWED_ORIGINS is required --------------------------------------
   const noOrigins = startRelay({ ALLOWED_ORIGINS: "" }, PORT + 2);
