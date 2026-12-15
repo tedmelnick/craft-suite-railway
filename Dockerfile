@@ -55,13 +55,34 @@ ARG PDFCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/dow
 ARG DESIGNCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/designcraft-web-0.17.0-main-agent-fonts-nobrand-49f6b85/designcraft-web-0.17.0-main-agent-fonts-nobrand.zip"
 ARG MATERIALCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/materialcraft-web-0.1.3-main-agent-fonts-nobrand-767dd65/materialcraft-web-0.1.3-main-agent-fonts-nobrand.zip"
 ARG TEXTURECRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/texturecraft-web-0.3.1-main-agent-fonts-nobrand-4be75a2/texturecraft-web-0.3.1-main-agent-fonts-nobrand.zip"
+# SHA-256 of each zip above (mirror and upstream copies are byte-identical).
+# The build stops if a download doesn't match, so a replaced release asset can't
+# reach the site. When you change an app's *_VERSION / *_URL, update its *_SHA256:
+#   curl -fsSL <zip url> | sha256sum
+ARG PHOTOCRAFT_SHA256=242f3bd624c759115cfa94cff7a95fd27d6c866d8fcf7b4a246b7627e949c89b
+ARG LIGHTCRAFT_SHA256=396e1bc37c89a9066aa11ecc7362aea3842fd9c4cb85c9f8d6e1f2143cd23d28
+ARG PDFCRAFT_SHA256=fe9708d46af191aebb56f70eb32cf8b112b0b9452d17ae6ba3a8c4a8665fe748
+ARG VECTORCRAFT_SHA256=de31befd175476f252e3563b4b1fdc6c887d5842b33fb7d1f5fdf007dc7633aa
+ARG FILMCRAFT_SHA256=1cf3072e3f3b6535fcd024d6f6ab2a16cf7776345d868037dc630de0ad0dbbb8
+ARG EFFECTCRAFT_SHA256=bdde079fd585adaca18cc456a3ce5577039894c99429b59a0375d64824ced554
+ARG CADCRAFT_SHA256=196dcb94489b088079790378ee331765d7abf4738da262563ceb08019b408ee3
+ARG DECKCRAFT_SHA256=3196e537fcfab538aaa2e88584bc74e29bb584459b916ab584ac22fbafe32db5
+ARG GRIDCRAFT_SHA256=0ae1cc078775c692fcdb1f034367024d56f41cd143d9e47086f1b63796f07e4e
+ARG SOUNDCRAFT_SHA256=ab702786b24d2fcfde729825b606500f7ff602bd5c41552599e052a82eadd4e7
+ARG CRAFT_ANYTHING_SHA256=58af01db277a20444399df283f67c3c8ba8e8af64d36ebd1cdc6d57d2b8a0238
+ARG DESIGNCRAFT_SHA256=0e722479ef585adf4f4ea9b5fe501a37886529c9f0b71b605e83c340a5e4c4ca
+ARG FIGCRAFT_SHA256=db0ac66af79f44a65d6f797d9687b82f0318f1d8d0e82f0ed6902d4874658302
+ARG MATERIALCRAFT_SHA256=21780181a35e036c14604a421a4420bb68c724bdc8ab260caba4123ee50f7db7
+ARG TEXTURECRAFT_SHA256=ee20bcf556733cb3e677f04888ed6ffbff653c385172d9e8f8bf319842f5a3a3
+ARG WORDCRAFT_SHA256=4124c4979e85619f00c12129b87164c841befeffafd752ab07cfe6ddc02a051a
 
 RUN apk add --no-cache curl unzip gzip
 WORKDIR /site
 
 RUN set -eux; \
     fetch() { \
-      repo="$1"; ver="$2"; override="${3:-}"; \
+      repo="$1"; ver="$2"; override="${3:-}"; sha="${4:-}"; \
+      [ -n "$sha" ] || { echo "no SHA-256 pinned for ${repo}"; exit 1; }; \
       upstream="https://github.com/storytold/${repo}/releases/download/v${ver}/${repo}-web-${ver}.zip"; \
       url="${override:-$upstream}"; alt="$url"; \
       case "$override" in */${repo}-web-${ver}-v${ver}/*) alt="$upstream";; esac; \
@@ -70,27 +91,28 @@ RUN set -eux; \
         n=$((n+1)); [ "$n" -ge 40 ] && exit 1; \
         t="$url"; url="$alt"; alt="$t"; sleep 15; \
       done; \
+      echo "${sha}  /tmp/app.zip" | sha256sum -c - || { echo "checksum mismatch for ${repo} ${ver}: refusing to build"; exit 1; }; \
       unzip -q /tmp/app.zip -d /tmp/app; \
       mv "/tmp/app/${repo}-web-${ver}" "/site/${repo}"; \
       rm -rf /tmp/app /tmp/app.zip; \
       printf '%s"%s":"v%s"' "${sep:-}" "$repo" "$ver" >> /tmp/versions.part; sep=","; \
     }; \
-    fetch photocraft     "${PHOTOCRAFT_VERSION}" "${PHOTOCRAFT_URL}"; \
-    fetch lightcraft     "${LIGHTCRAFT_VERSION}" "${LIGHTCRAFT_URL}"; \
-    fetch pdfcraft       "${PDFCRAFT_VERSION}" "${PDFCRAFT_URL}"; \
-    fetch vectorcraft    "${VECTORCRAFT_VERSION}" "${VECTORCRAFT_URL}"; \
-    fetch filmcraft      "${FILMCRAFT_VERSION}" "${FILMCRAFT_URL}"; \
-    fetch effectcraft    "${EFFECTCRAFT_VERSION}" "${EFFECTCRAFT_URL}"; \
-    fetch cadcraft       "${CADCRAFT_VERSION}" "${CADCRAFT_URL}"; \
-    fetch deckcraft      "${DECKCRAFT_VERSION}" "${DECKCRAFT_URL}"; \
-    fetch gridcraft      "${GRIDCRAFT_VERSION}" "${GRIDCRAFT_URL}"; \
-    fetch soundcraft     "${SOUNDCRAFT_VERSION}" "${SOUNDCRAFT_URL}"; \
-    fetch craft-anything "${CRAFT_ANYTHING_VERSION}" "${CRAFT_ANYTHING_URL}"; \
-    fetch designcraft    "${DESIGNCRAFT_VERSION}" "${DESIGNCRAFT_URL}"; \
-    fetch figcraft       "${FIGCRAFT_VERSION}" "${FIGCRAFT_URL}"; \
-    fetch materialcraft  "${MATERIALCRAFT_VERSION}" "${MATERIALCRAFT_URL}"; \
-    fetch texturecraft   "${TEXTURECRAFT_VERSION}" "${TEXTURECRAFT_URL}"; \
-    fetch wordcraft      "${WORDCRAFT_VERSION}" "${WORDCRAFT_URL}"; \
+    fetch photocraft     "${PHOTOCRAFT_VERSION}" "${PHOTOCRAFT_URL}" "${PHOTOCRAFT_SHA256}"; \
+    fetch lightcraft     "${LIGHTCRAFT_VERSION}" "${LIGHTCRAFT_URL}" "${LIGHTCRAFT_SHA256}"; \
+    fetch pdfcraft       "${PDFCRAFT_VERSION}" "${PDFCRAFT_URL}" "${PDFCRAFT_SHA256}"; \
+    fetch vectorcraft    "${VECTORCRAFT_VERSION}" "${VECTORCRAFT_URL}" "${VECTORCRAFT_SHA256}"; \
+    fetch filmcraft      "${FILMCRAFT_VERSION}" "${FILMCRAFT_URL}" "${FILMCRAFT_SHA256}"; \
+    fetch effectcraft    "${EFFECTCRAFT_VERSION}" "${EFFECTCRAFT_URL}" "${EFFECTCRAFT_SHA256}"; \
+    fetch cadcraft       "${CADCRAFT_VERSION}" "${CADCRAFT_URL}" "${CADCRAFT_SHA256}"; \
+    fetch deckcraft      "${DECKCRAFT_VERSION}" "${DECKCRAFT_URL}" "${DECKCRAFT_SHA256}"; \
+    fetch gridcraft      "${GRIDCRAFT_VERSION}" "${GRIDCRAFT_URL}" "${GRIDCRAFT_SHA256}"; \
+    fetch soundcraft     "${SOUNDCRAFT_VERSION}" "${SOUNDCRAFT_URL}" "${SOUNDCRAFT_SHA256}"; \
+    fetch craft-anything "${CRAFT_ANYTHING_VERSION}" "${CRAFT_ANYTHING_URL}" "${CRAFT_ANYTHING_SHA256}"; \
+    fetch designcraft    "${DESIGNCRAFT_VERSION}" "${DESIGNCRAFT_URL}" "${DESIGNCRAFT_SHA256}"; \
+    fetch figcraft       "${FIGCRAFT_VERSION}" "${FIGCRAFT_URL}" "${FIGCRAFT_SHA256}"; \
+    fetch materialcraft  "${MATERIALCRAFT_VERSION}" "${MATERIALCRAFT_URL}" "${MATERIALCRAFT_SHA256}"; \
+    fetch texturecraft   "${TEXTURECRAFT_VERSION}" "${TEXTURECRAFT_URL}" "${TEXTURECRAFT_SHA256}"; \
+    fetch wordcraft      "${WORDCRAFT_VERSION}" "${WORDCRAFT_URL}" "${WORDCRAFT_SHA256}"; \
     { printf '{'; cat /tmp/versions.part; printf '}\n'; } > /site/versions.json; \
     rm /tmp/versions.part
 

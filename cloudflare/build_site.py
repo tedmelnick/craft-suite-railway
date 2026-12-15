@@ -10,6 +10,7 @@ compressible files (the Worker serves those to browsers that accept gzip).
 Usage: python3 cloudflare/build_site.py OUT_DIR
 """
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -28,10 +29,14 @@ BRIDGE_TAGS = ('<script src="/bridge/config.js"></script><script src="/bridge/ad
 
 def apps_from_dockerfile():
     text = open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8").read()
-    args = dict(re.findall(r'^ARG ([A-Z_]+)="?([^"\n]*)"?$', text, re.M))
+    args = dict(re.findall(r'^ARG ([A-Z0-9_]+)="?([^"\n]*)"?$', text, re.M))
     apps = []
-    for app, ver_arg, url_arg in re.findall(r'^\s+fetch ([a-z-]+)\s+"\$\{(\w+)\}"(?: "\$\{(\w+)\}")?', text, re.M):
-        apps.append((app, args[ver_arg], args.get(url_arg, "") if url_arg else ""))
+    for app, ver_arg, url_arg, sha_arg in re.findall(
+            r'^\s+fetch ([a-z-]+)\s+"\$\{(\w+)\}"(?: "\$\{(\w+)\}")?(?: "\$\{(\w+)\}")?', text, re.M):
+        sha = args.get(sha_arg, "") if sha_arg else ""
+        if not re.fullmatch(r"[0-9a-f]{64}", sha):
+            sys.exit(f"no SHA-256 pinned for {app} in the Dockerfile")
+        apps.append((app, args[ver_arg], args.get(url_arg, "") if url_arg else "", sha))
     relay_url = args.get("RELAY_URL", "/relay")
     return apps, relay_url
 
@@ -58,7 +63,7 @@ def main():
     apps, relay_url = apps_from_dockerfile()
     versions = {}
     with tempfile.TemporaryDirectory() as tmp:
-        for app, ver, override in apps:
+        for app, ver, override, sha in apps:
             upstream = f"https://github.com/storytold/{app}/releases/download/v{ver}/{app}-web-{ver}.zip"
             urls = [override or upstream]
             if override and f"/{app}-web-{ver}-v{ver}/" in override:
@@ -66,6 +71,9 @@ def main():
             print(f"fetching {app} {ver}", flush=True)
             z = os.path.join(tmp, app + ".zip")
             download(urls, z)
+            got = hashlib.sha256(open(z, "rb").read()).hexdigest()
+            if got != sha:
+                sys.exit(f"checksum mismatch for {app} {ver}: got {got}, Dockerfile pins {sha}")
             with zipfile.ZipFile(z) as zf:
                 zf.extractall(os.path.join(tmp, app))
             shutil.move(os.path.join(tmp, app, f"{app}-web-{ver}"), os.path.join(out, app))
@@ -76,7 +84,7 @@ def main():
     shutil.copytree(os.path.join(ROOT, "bridge"), os.path.join(out, "bridge"))
     with open(os.path.join(out, "bridge", "config.js"), "w") as f:
         f.write(f'window.CRAFT_RELAY = {{ url: "{relay_url}" }};\n')
-    for app, _, _ in apps:
+    for app, *_ in apps:
         idx = os.path.join(out, app, "index.html")
         html = open(idx, encoding="utf-8").read()
         if "bridge/loader.js" not in html:
