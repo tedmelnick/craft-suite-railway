@@ -129,6 +129,23 @@ app.post("/mcp", requireMcpAuth, mcpJson, handleMcp);
 app.get("/mcp", requireMcpAuth, handleMcp);    // stateless: SSE stream GET is not supported; SDK answers 400
 app.delete("/mcp", requireMcpAuth, handleMcp); // stateless: SDK answers 405
 
+// Anything else: plain 404, and a JSON error handler that never sends stack
+// traces or error details (Express's default handler shows them unless
+// NODE_ENV=production).
+app.use((_req, res) => {
+  res.status(404).type("text/plain").send("not found");
+});
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const status = typeof err?.status === "number" && err.status >= 400 && err.status < 600 ? err.status : 500;
+  log("http_error", { status, type: String(err?.type ?? "error").slice(0, 60) });
+  if (res.headersSent) return;
+  const message = status === 413 ? "request body too large"
+    : status === 415 ? "unsupported content encoding"
+    : status === 400 ? "malformed request body"
+    : "internal error";
+  res.status(status).json({ jsonrpc: "2.0", error: { code: status === 400 ? -32700 : status === 500 ? -32603 : -32600, message }, id: null });
+});
+
 // ---------- HTTP server + bridge WebSocket ----------
 const httpServer = app.listen(PORT, () => {
   log("relay_up", { port: PORT, origins: ALLOWED_ORIGINS.length || 0, timeoutMs: CALL_TIMEOUT_MS });

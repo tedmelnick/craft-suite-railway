@@ -3,6 +3,7 @@
  *  - compressed request bodies are refused
  *  - failed logins and failed bridge connections are rate-limited per client
  *  - file names and upload URLs are not written to the relay's log
+ *  - errors never show stack traces, even without NODE_ENV=production
  * Later sections are added by later fixes; each section says which.
  */
 import { spawn } from "node:child_process";
@@ -59,7 +60,7 @@ export async function fakeTab(base, answer, connect = (u) => new WebSocket(`${u}
   return { ws, seen };
 }
 
-const relay = startRelay();
+const relay = startRelay({ NODE_ENV: "" });
 await sleep(1500);
 
 try {
@@ -78,6 +79,16 @@ try {
   r = await fetch(`${BASE}/mcp`, { method: "GET", headers: { accept: "text/event-stream" } });
   ok("GET /mcp without token gets 401", r.status === 401, `status ${r.status}`);
   ok("no X-Powered-By header", !r.headers.get("x-powered-by"), r.headers.get("x-powered-by") ?? "");
+
+  // --- Fix 05: no stack traces or error details --------------------------------
+  r = await fetch(`${BASE}/mcp`, { method: "POST", headers: { ...jsonHeaders, ...auth }, body: "{not json" });
+  let text = await r.text();
+  ok("malformed JSON gets 400", r.status === 400, `status ${r.status}`);
+  ok("error body has no stack trace or file paths", !/\bat \S+ \(|node_modules|SyntaxError|\/app\//.test(text), text.slice(0, 200));
+  ok("error body is JSON-RPC shaped", (() => { try { return JSON.parse(text).error?.message === "malformed request body"; } catch { return false; } })(), text.slice(0, 120));
+  r = await fetch(`${BASE}/nope`);
+  text = await r.text();
+  ok("unknown path gets a plain 404", r.status === 404 && text === "not found", `${r.status} ${text.slice(0, 80)}`);
 
   // --- Fix 04: no file names or upload URLs in the log -------------------------
   const tab = await fakeTab(BASE, (m) => m.tool === "get_file" ? { base64: Buffer.from("hi").toString("base64") } : { ok: true, status: 200, bytes: 2 });
