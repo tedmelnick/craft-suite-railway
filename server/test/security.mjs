@@ -1,11 +1,13 @@
 /* Relay security tests (Dec 2026 hardening). Spawns its own relay and checks:
  *  - the token is checked before a request body is read
  *  - compressed request bodies are refused
+ *  - failed logins and failed bridge connections are rate-limited per client
  * Later sections are added by later fixes; each section says which.
  */
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
+import WebSocket from "ws";
 
 const MCP_TOKEN = "test-mcp-token-0123456789abcdef0123456789abcdef";
 const BRIDGE_TOKEN = "test-bridge-token-456789abcdef";
@@ -54,6 +56,35 @@ try {
   r = await fetch(`${BASE}/mcp`, { method: "GET", headers: { accept: "text/event-stream" } });
   ok("GET /mcp without token gets 401", r.status === 401, `status ${r.status}`);
   ok("no X-Powered-By header", !r.headers.get("x-powered-by"), r.headers.get("x-powered-by") ?? "");
+
+  // --- Fix 03: failed logins / bridge connections limited per client ----------
+  const strict = startRelay({ AUTH_FAIL_LIMIT: "3" }, PORT + 1);
+  await sleep(1200);
+  try {
+    const B2 = `http://127.0.0.1:${PORT + 1}`;
+    const post = (headers) => fetch(`${B2}/mcp`, { method: "POST", headers: { ...jsonHeaders, ...headers }, body: JSON.stringify(initBody) });
+    const bad = { authorization: "Bearer wrong-wrong-wrong-wrong-wrong-wrong", "x-forwarded-for": "203.0.113.7" };
+    const codes = [];
+    for (let i = 0; i < 4; i++) codes.push((await post(bad)).status);
+    ok("3 failed logins get 401, the 4th gets 429", codes.join(",") === "401,401,401,429", codes.join(","));
+    r = await post({ ...auth, "x-forwarded-for": "203.0.113.7" });
+    ok("blocked client is refused even with the right token", r.status === 429, `status ${r.status}`);
+    r = await post({ ...auth, "x-forwarded-for": "198.51.100.9" });
+    ok("other clients are unaffected", r.status === 200, `status ${r.status}`);
+
+    const wsStatus = (headers) => new Promise((res) => {
+      const ws = new WebSocket(`${B2.replace("http", "ws")}/bridge?token=nope`, { origin: ORIGIN, headers });
+      ws.on("unexpected-response", (_req, resp) => res(resp.statusCode));
+      ws.on("open", () => { ws.close(); res("open"); });
+      ws.on("error", () => res("error"));
+      setTimeout(() => res("timeout"), 2000);
+    });
+    const wcodes = [];
+    for (let i = 0; i < 4; i++) wcodes.push(await wsStatus({ "x-forwarded-for": "203.0.113.50" }));
+    ok("3 failed bridge connections refused, the 4th gets 429", wcodes.slice(0, 3).every((c) => c === 403) && wcodes[3] === 429, wcodes.join(","));
+  } finally {
+    strict.kill("SIGTERM");
+  }
 } finally {
   relay.kill("SIGTERM");
   await sleep(300);

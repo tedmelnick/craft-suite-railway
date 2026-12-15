@@ -5,6 +5,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { TabRegistry } from "./registry.js";
 import { Denylist } from "./denylist.js";
 import { buildServer } from "./tools.js";
+import { WindowLimiter, clientKey } from "./limits.js";
 
 // ---------- configuration ----------
 const PORT = parseInt(process.env.PORT ?? "8080", 10);
@@ -22,6 +23,9 @@ const CALL_TIMEOUT_MS = parseInt(process.env.CALL_TIMEOUT_MS ?? "20000", 10);
 // Most browser tabs the relay will connect at once (env MAX_TABS, default 20).
 const MAX_TABS = Math.max(1, parseInt(process.env.MAX_TABS ?? "20", 10) || 20);
 const DENYLIST_EXTRA = process.env.DENYLIST ?? "";
+// Failed logins (/mcp) and failed bridge connections allowed per client per
+// minute before that client is refused with 429 for the rest of the minute.
+const AUTH_FAIL_LIMIT = Math.max(1, parseInt(process.env.AUTH_FAIL_LIMIT ?? "20", 10) || 20);
 
 if (!MCP_TOKEN || MCP_TOKEN.length < 32) {
   console.error("MCP_TOKEN must be set to at least 32 random bytes (e.g. `openssl rand -base64 32`)");
@@ -60,6 +64,9 @@ function rateLimit(key: string, perSecond = 10, burst = 10): boolean {
 // ---------- registry ----------
 const registry = new TabRegistry(MAX_TABS, CALL_TIMEOUT_MS);
 const denylist = new Denylist(DENYLIST_EXTRA);
+const mcpFailures = new WindowLimiter(AUTH_FAIL_LIMIT, 60_000);
+const bridgeFailures = new WindowLimiter(AUTH_FAIL_LIMIT, 60_000);
+setInterval(() => { mcpFailures.prune(); bridgeFailures.prune(); }, 60_000).unref();
 
 // ---------- HTTP app ----------
 const app = express();
@@ -79,7 +86,13 @@ function mcpAuth(req: express.Request): boolean {
 // The token is checked BEFORE the request body is read, so a caller without
 // the token can't make the relay buffer or parse a large body.
 function requireMcpAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const key = clientKey(req.headers, req.socket.remoteAddress);
+  if (mcpFailures.blocked(key)) {
+    res.status(429).json({ jsonrpc: "2.0", error: { code: -32002, message: "too many failed logins; try again in a minute" }, id: null });
+    return;
+  }
   if (!mcpAuth(req)) {
+    mcpFailures.record(key);
     log("auth_rejected", { path: "/mcp" });
     res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "unauthorized: missing or wrong bearer token" }, id: null });
     return;
@@ -129,12 +142,19 @@ httpServer.on("upgrade", (req, socket, head) => {
     socket.destroy();
     return;
   }
+  const key = clientKey(req.headers, req.socket.remoteAddress);
+  if (bridgeFailures.blocked(key)) {
+    socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
+    socket.destroy();
+    return;
+  }
   // Origin allowlist: a rogue page must not open a bridge socket.
   const origin = (req.headers.origin ?? "").toLowerCase();
   const allowAll = ALLOWED_ORIGINS.includes("*");
   const originOk = allowAll || (origin !== "" && ALLOWED_ORIGINS.includes(origin));
   const token = url.searchParams.get("token") ?? "";
   if (!originOk || !token || !tokensMatch(token, BRIDGE_TOKEN)) {
+    bridgeFailures.record(key);
     log("bridge_rejected", { origin: origin.slice(0, 120) });
     socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
     socket.destroy();
