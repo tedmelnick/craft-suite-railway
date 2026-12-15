@@ -63,9 +63,7 @@ const denylist = new Denylist(DENYLIST_EXTRA);
 
 // ---------- HTTP app ----------
 const app = express();
-// put_file carries base64 payloads (capped at PUT_FILE_MAX in tools); 12 MB
-// leaves headroom over the tool's own limit.
-app.use(express.json({ limit: "12mb" }));
+app.disable("x-powered-by");
 
 app.get("/healthz", (_req, res) => {
   res.type("text/plain").send("ok");
@@ -78,12 +76,23 @@ function mcpAuth(req: express.Request): boolean {
   return supplied.length > 0 && tokensMatch(supplied, MCP_TOKEN);
 }
 
-async function handleMcp(req: express.Request, res: express.Response) {
+// The token is checked BEFORE the request body is read, so a caller without
+// the token can't make the relay buffer or parse a large body.
+function requireMcpAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
   if (!mcpAuth(req)) {
     log("auth_rejected", { path: "/mcp" });
     res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "unauthorized: missing or wrong bearer token" }, id: null });
     return;
   }
+  next();
+}
+
+// put_file carries base64 payloads (capped at PUT_FILE_MAX in tools); 12 MB
+// leaves headroom over the tool's own limit. MCP clients don't compress
+// request bodies, so compressed bodies are refused (inflate: false).
+const mcpJson = express.json({ limit: "12mb", inflate: false });
+
+async function handleMcp(req: express.Request, res: express.Response) {
   if (!rateLimit(`mcp:${MCP_TOKEN.length}`)) {
     res.status(429).json({ jsonrpc: "2.0", error: { code: -32002, message: "rate limit: 10 calls/second" }, id: null });
     return;
@@ -103,9 +112,9 @@ async function handleMcp(req: express.Request, res: express.Response) {
   }
 }
 
-app.post("/mcp", handleMcp);
-app.get("/mcp", handleMcp);    // stateless: SSE stream GET is not supported; SDK answers 400
-app.delete("/mcp", handleMcp); // stateless: SDK answers 405
+app.post("/mcp", requireMcpAuth, mcpJson, handleMcp);
+app.get("/mcp", requireMcpAuth, handleMcp);    // stateless: SSE stream GET is not supported; SDK answers 400
+app.delete("/mcp", requireMcpAuth, handleMcp); // stateless: SDK answers 405
 
 // ---------- HTTP server + bridge WebSocket ----------
 const httpServer = app.listen(PORT, () => {
