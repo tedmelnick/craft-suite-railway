@@ -6,6 +6,23 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.2.0] - 2026-12-15
+
+Security hardening, part 1: the Craft Relay.
+
+### Changed
+- The relay checks the MCP token **before** reading a request body, and refuses compressed
+  bodies, so a caller without the token can't make it buffer or unpack a large request.
+- Dependencies upgraded: MCP SDK 1.32.2, ws 8.23.2, zod 4.6.7, body-parser 1.20.9 (npm audit: 0
+  known vulnerabilities, was 9).
+- Failed logins and failed bridge connections are limited per client (20 a minute by default,
+  `AUTH_FAIL_LIMIT`); a client over the limit gets 429 until the minute is up.
+- The relay log no longer records file names, file paths or upload/download URLs.
+- Errors never show stack traces or internal details, whatever `NODE_ENV` is.
+- `send_file` and `put_file` only use `https` addresses on public hosts (plus the shared shelf).
+  Plain `http`, `localhost`, home-network and other private addresses are refused by the relay
+  and again in the page. A deliberate local receiver can be allowed with `URL_ALLOW_HOSTS`.
+
 ## [0.1.0] - 2026-12-10
 
 First tracked release of the suite.
