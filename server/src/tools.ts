@@ -182,7 +182,8 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
         | { base64: string; kind?: string }
         | { error: string };
       const ok = !("error" in result);
-      log("tool", { tool: "get_file", path, app: tab.app, tab: tab.sessionId, ok });
+      // File paths and names can be personal (document titles), so they aren't logged.
+      log("tool", { tool: "get_file", app: tab.app, tab: tab.sessionId, ok });
       if (!ok) return errResult(result.error);
       const bytes = Math.floor((result.base64.length * 3) / 4);
       if (bytes > cap) {
@@ -223,11 +224,11 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
           | { ok: boolean; status?: number; bytes?: number }
           | { error: string };
         const ok = !("error" in result) && result.ok !== false;
-        log("tool", { tool: "send_file", path, host: parsed.host, app: tab.app, tab: tab.sessionId, ok });
+        log("tool", { tool: "send_file", host: parsed.host, app: tab.app, tab: tab.sessionId, ok });
         if (!ok) return errResult("error" in result ? result.error : "upload failed");
         return textResult(`uploaded ${path} (${result.bytes ?? "?"} bytes) to ${parsed.host} — HTTP ${result.status ?? "?"}`);
       } catch (e) {
-        log("tool", { tool: "send_file", path, host: parsed.host, app: tab.app, tab: tab.sessionId, ok: false });
+        log("tool", { tool: "send_file", host: parsed.host, app: tab.app, tab: tab.sessionId, ok: false });
         return errResult(String((e as Error).message ?? e));
       }
     }
@@ -263,7 +264,8 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
           name: name ?? null, base64: base64 ?? null, url: url ?? null,
         })) as { error?: string } & Record<string, unknown>;
         const ok = !result.error;
-        log("tool", { tool: "put_file", name: name ?? url ?? "", app: tab.app, tab: tab.sessionId, ok });
+        // Never log the URL: pre-signed links carry their signature in the query.
+        log("tool", { tool: "put_file", source: base64 ? "base64" : "url", app: tab.app, tab: tab.sessionId, ok });
         if (!ok) return errResult(String(result.error));
         return textResult(safeJson(result));
       } catch (e) {

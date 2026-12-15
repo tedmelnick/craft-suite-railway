@@ -2,6 +2,7 @@
  *  - the token is checked before a request body is read
  *  - compressed request bodies are refused
  *  - failed logins and failed bridge connections are rate-limited per client
+ *  - file names and upload URLs are not written to the relay's log
  * Later sections are added by later fixes; each section says which.
  */
 import { spawn } from "node:child_process";
@@ -37,6 +38,27 @@ const initBody = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protoc
 const auth = { authorization: `Bearer ${MCP_TOKEN}` };
 const jsonHeaders = { "content-type": "application/json", accept: "application/json, text/event-stream" };
 
+const mcpCall = async (id, name, args, base = BASE) => {
+  const res = await fetch(`${base}/mcp`, { method: "POST", headers: { ...jsonHeaders, ...auth }, body: JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }) });
+  const text = await res.text();
+  let json = null; try { json = JSON.parse(text); } catch { const m = text.match(/^data: (.+)$/m); if (m) json = JSON.parse(m[1]); }
+  return { status: res.status, json, text };
+};
+
+/** A fake app tab that answers every request with `answer(request)`. */
+export async function fakeTab(base, answer, connect = (u) => new WebSocket(`${u}/bridge?token=${BRIDGE_TOKEN}`, { origin: ORIGIN })) {
+  const ws = connect(base.replace("http", "ws"));
+  const seen = [];
+  ws.on("message", (raw) => {
+    const m = JSON.parse(String(raw));
+    if (m.type === "request") { seen.push(m); ws.send(JSON.stringify({ type: "response", id: m.id, ok: true, result: answer(m) })); }
+  });
+  await new Promise((res, rej) => { ws.on("open", res); ws.on("error", rej); setTimeout(() => rej(new Error("ws open timeout")), 3000); });
+  ws.send(JSON.stringify({ type: "hello", app: "pdfcraft", version: "v0.21.1", tabId: "sec-tab", token: BRIDGE_TOKEN }));
+  await sleep(300);
+  return { ws, seen };
+}
+
 const relay = startRelay();
 await sleep(1500);
 
@@ -56,6 +78,19 @@ try {
   r = await fetch(`${BASE}/mcp`, { method: "GET", headers: { accept: "text/event-stream" } });
   ok("GET /mcp without token gets 401", r.status === 401, `status ${r.status}`);
   ok("no X-Powered-By header", !r.headers.get("x-powered-by"), r.headers.get("x-powered-by") ?? "");
+
+  // --- Fix 04: no file names or upload URLs in the log -------------------------
+  const tab = await fakeTab(BASE, (m) => m.tool === "get_file" ? { base64: Buffer.from("hi").toString("base64") } : { ok: true, status: 200, bytes: 2 });
+  await mcpCall(20, "get_file", { path: "/Smith-John-medical-form.pdf" });
+  await mcpCall(21, "put_file", { url: "https://bucket.example/up.png?X-Amz-Signature=SECRETSIG123" });
+  await mcpCall(22, "send_file", { path: "/Smith-John-medical-form.pdf", url: "https://bucket.example/put?sig=SECRETSIG456" });
+  await sleep(200);
+  ok("calls reached the tab", tab.seen.length === 3, String(tab.seen.length));
+  ok("log has no file names", !relay.logs.includes("Smith-John"));
+  ok("log has no URL signatures or query strings", !/SECRETSIG|X-Amz|sig=/.test(relay.logs));
+  ok("log still records the calls", (relay.logs.match(/"ev":"tool"/g) ?? []).length >= 3);
+  tab.ws.close();
+  await sleep(100);
 
   // --- Fix 03: failed logins / bridge connections limited per client ----------
   const strict = startRelay({ AUTH_FAIL_LIMIT: "3" }, PORT + 1);

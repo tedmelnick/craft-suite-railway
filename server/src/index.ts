@@ -176,7 +176,7 @@ httpServer.on("upgrade", (req, socket, head) => {
         ws.close(1013, "too many tabs");
         return;
       }
-      log("tab_connected", { session: sessionId, app: msg.app, version: msg.version, tab: msg.tabId });
+      log("tab_connected", { session: sessionId, app: String(msg.app).slice(0, 40), version: String(msg.version ?? "?").slice(0, 40), tab: String(msg.tabId ?? "?").slice(0, 40) });
       ws.send(JSON.stringify({ type: "welcome", sessionId, relayVersion: RELAY_VERSION }));
 
       ws.on("message", (raw) => {
