@@ -18,8 +18,12 @@ const RELAY_VERSION = 3;
 
 const MCP_TOKEN = process.env.MCP_TOKEN ?? "";
 const BRIDGE_TOKEN = process.env.BRIDGE_TOKEN ?? "";
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "*")
-  .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+// Sites allowed to open bridge connections (comma-separated origins, e.g.
+// "https://craft-suite.tedme.workers.dev,https://craft-suite-production-d671.up.railway.app").
+// Required: without it any web page holding the bridge token could connect.
+// "*" still turns the check off, but only when set on purpose.
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
+  .split(",").map((s) => s.trim().toLowerCase().replace(/\/+$/, "")).filter(Boolean);
 const CALL_TIMEOUT_MS = parseInt(process.env.CALL_TIMEOUT_MS ?? "20000", 10);
 // Most browser tabs the relay will connect at once (env MAX_TABS, default 20).
 const MAX_TABS = Math.max(1, parseInt(process.env.MAX_TABS ?? "20", 10) || 20);
@@ -38,6 +42,13 @@ if (!MCP_TOKEN || MCP_TOKEN.length < 32) {
 if (!BRIDGE_TOKEN || BRIDGE_TOKEN.length < 16) {
   console.error("BRIDGE_TOKEN must be set to at least 16 characters");
   process.exit(1);
+}
+if (ALLOWED_ORIGINS.length === 0) {
+  console.error("ALLOWED_ORIGINS must be set to the Craft Suite site address(es) that may connect, e.g. https://craft-suite.tedme.workers.dev (comma-separated for more than one; \"*\" allows any site)");
+  process.exit(1);
+}
+if (ALLOWED_ORIGINS.includes("*")) {
+  console.error("warning: ALLOWED_ORIGINS is \"*\": any web page with the bridge token can connect");
 }
 
 function log(ev: string, fields: Record<string, unknown> = {}) {

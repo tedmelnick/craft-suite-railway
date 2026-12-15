@@ -119,8 +119,12 @@ site, whose relay belongs to its owner):
 2. In Railway: **New Project → Deploy from GitHub repo →** your fork. In the service's
    **Settings**, set **Root Directory** to `server`.
 3. In **Variables**, add `MCP_TOKEN` (32+ random characters, e.g.
-   `openssl rand -base64 32`) and `BRIDGE_TOKEN` (16+ characters). Optionally set
-   `ALLOWED_ORIGINS` to the suite's address so only that site can open bridge connections.
+   `openssl rand -base64 32`), `BRIDGE_TOKEN` (16+ characters) and `ALLOWED_ORIGINS`:
+   the address of the Craft Suite site you'll use, e.g.
+   `https://craft-suite.tedme.workers.dev` (no slash at the end; separate several with
+   commas). The relay won't start without it, and only those sites can open bridge
+   connections. Optional: `URL_ALLOW_HOSTS` (e.g. `localhost:8765`) lets `send_file` /
+   `put_file` use a local or plain-http receiver, which is otherwise refused.
 4. **Settings → Networking → Generate Domain.**
 5. In Claude: **Settings → Connectors → Add custom connector**, URL
    `https://<your-relay-domain>/mcp`, header `Authorization: Bearer <MCP_TOKEN>`.

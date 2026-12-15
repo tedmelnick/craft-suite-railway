@@ -5,6 +5,7 @@
  *  - file names and upload URLs are not written to the relay's log
  *  - errors never show stack traces, even without NODE_ENV=production
  *  - send_file / put_file refuse local, private and plain-http URLs
+ *  - the relay won't start without ALLOWED_ORIGINS
  * Later sections are added by later fixes; each section says which.
  */
 import { spawn } from "node:child_process";
@@ -147,6 +148,23 @@ try {
   } finally {
     strict.kill("SIGTERM");
   }
+
+  // --- Fix 07: ALLOWED_ORIGINS is required --------------------------------------
+  const noOrigins = startRelay({ ALLOWED_ORIGINS: "" }, PORT + 2);
+  const code = await new Promise((res) => { noOrigins.on("exit", (c) => res(c)); setTimeout(() => { noOrigins.kill(); res("still running"); }, 2500); });
+  ok("relay refuses to start without ALLOWED_ORIGINS", code === 1 && noOrigins.logs.includes("ALLOWED_ORIGINS must be set"), `exit ${code}`);
+  const trailing = startRelay({ ALLOWED_ORIGINS: ORIGIN + "/" }, PORT + 3);
+  await sleep(1200);
+  try {
+    const st = await new Promise((res) => {
+      const w = new WebSocket(`ws://127.0.0.1:${PORT + 3}/bridge?token=${BRIDGE_TOKEN}`, { origin: ORIGIN });
+      w.on("open", () => { w.close(); res("open"); });
+      w.on("unexpected-response", (_q, resp) => res(resp.statusCode));
+      w.on("error", () => res("error"));
+      setTimeout(() => res("timeout"), 2000);
+    });
+    ok("an origin written with a trailing slash still matches", st === "open", String(st));
+  } finally { trailing.kill("SIGTERM"); }
 } finally {
   relay.kill("SIGTERM");
   await sleep(300);
