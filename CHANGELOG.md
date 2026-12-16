@@ -50,6 +50,18 @@ Security hardening, part 3: site headers.
 - The main page's script moved from inline to `portal.js`, and the icon fallback uses a
   listener instead of an inline `onerror`, so the page can run under an enforced CSP later.
 
+## [0.5.0] - 2026-12-15
+
+### Changed
+- The main page and the guide now **enforce** a Content-Security-Policy (they have no inline
+  scripts and load only their own files). The apps keep the report-only one.
+- Base images in the site's `Dockerfile` are pinned to digests (`alpine:3.20`, `nginx:1.27-alpine`).
+
+### Added
+- Dependabot (`.github/dependabot.yml`): weekly grouped pull requests for the relay's npm packages,
+  the root package, the GitHub Actions pins and the base images. Merging one deploys, like any push;
+  run `git pull` before the next `Release.bat`.
+
 ## [0.4.1] - 2026-12-15
 
 Security hardening, part 4: the build.
