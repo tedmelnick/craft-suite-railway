@@ -32,6 +32,12 @@ ok("build-craft-web: read-only by default, write only in the build job",
   /^permissions:\n  contents: read$/m.test(bcw) && /^  build:\n(?:.*\n){0,3}    permissions:\n      contents: write$/m.test(bcw));
 
 ok("server Dockerfile installs with npm ci (lockfile versions)", /RUN npm ci\b/.test(root("server/Dockerfile")) && !/npm install/.test(root("server/Dockerfile")));
+const froms = [...docker.matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]);
+ok("site Dockerfile: every base image pinned to a digest", froms.length >= 2 && froms.every((f) => /@sha256:[0-9a-f]{64}$/.test(f)), froms.join(", "));
+const dep = root(".github/dependabot.yml");
+ok("Dependabot covers the relay's npm, the root npm, Actions and both Dockerfiles",
+  /package-ecosystem: "npm"\n\s+directory: "\/server"/.test(dep) && /package-ecosystem: "npm"\n\s+directory: "\/"/.test(dep) &&
+  /package-ecosystem: "github-actions"/.test(dep) && /package-ecosystem: "docker"\n\s+directories: \["\/", "\/server"\]/.test(dep));
 const gi = root(".gitignore").split(/\r?\n/);
 ok(".gitignore covers .env files and keys", [".env", ".env.*", "*.pem", "*.key"].every((p) => gi.includes(p)));
 

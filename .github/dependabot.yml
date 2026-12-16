@@ -1,0 +1,67 @@
+# Dependabot keeps the pins from the Dec 2026 security work current. Each week
+# it opens pull requests (grouped, so usually one per area) for:
+#   - the relay's npm packages (server/) and the root package
+#   - the GitHub Actions, which are pinned to commit SHAs
+#   - the base images, which the Dockerfile pins to digests
+# Review and merge them on github.com. Merging to main deploys, like any push:
+# afterwards run "git pull" in D:\Dev\craft-suite-railway before Release.bat,
+# which refuses to run when main is behind GitHub.
+# Security fixes for known vulnerabilities come as separate pull requests once
+# Dependabot alerts and security updates are on (Settings > Code security).
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/server"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/New_York"
+    groups:
+      relay-dependencies:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "Relay deps"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/New_York"
+    groups:
+      root-dependencies:
+        patterns: ["*"]
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "Root deps"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/New_York"
+    groups:
+      actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "Actions"
+
+  - package-ecosystem: "docker"
+    directories: ["/", "/server"]
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/New_York"
+    groups:
+      base-images:
+        patterns: ["*"]
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "Base images"
