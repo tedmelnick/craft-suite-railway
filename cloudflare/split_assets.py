@@ -26,11 +26,18 @@ HIDDEN = re.compile(r"(^|/)(\.htaccess|_headers|_redirects|_manifest\.json|[^/]*
 UNHASHED = re.compile(r"^(lightcraft|effectcraft|filmcraft)/")
 HASHED = re.compile(r"^(photocraft|pdfcraft|vectorcraft|cadcraft|deckcraft|gridcraft|soundcraft|craft-anything"
                     r"|designcraft|figcraft|materialcraft|texturecraft|wordcraft)/.*\.(wasm|js)$")
+# Report-only: browsers log what this would block, nothing is blocked yet.
+CSP_REPORT_ONLY = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: wss: blob: data:; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 BASE = ("/*\n"
         "  Cross-Origin-Opener-Policy: same-origin\n"
         "  Cross-Origin-Embedder-Policy: require-corp\n"
         "  Cross-Origin-Resource-Policy: same-origin\n"
-        "  X-Content-Type-Options: nosniff\n")
+        "  X-Content-Type-Options: nosniff\n"
+        # Security headers: keep in step with worker.js and the nginx template.
+        "  X-Frame-Options: SAMEORIGIN\n"
+        "  Referrer-Policy: strict-origin-when-cross-origin\n"
+        "  Strict-Transport-Security: max-age=31536000\n"
+        f"  Content-Security-Policy-Report-Only: {CSP_REPORT_ONLY}\n")
 
 
 def main():

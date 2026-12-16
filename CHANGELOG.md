@@ -35,6 +35,21 @@ before updating** (see the README); the relay won't start without it.
   falls back to the old way and shows the relay-update notice. Tabs left open from before the
   update also keep working until reloaded.
 
+## [0.4.0] - 2026-12-15
+
+Security hardening, part 3: site headers.
+
+### Added
+- Every page and file now sends `X-Frame-Options: SAMEORIGIN` (no framing by other sites),
+  `Referrer-Policy`, `Strict-Transport-Security`, and `server_tokens off` on nginx, on both
+  Railway and Cloudflare.
+- A Content-Security-Policy in **report-only** mode: browsers list in the console anything it
+  would block, but nothing is blocked. Enforcing it is a separate later step.
+
+### Changed
+- The main page's script moved from inline to `portal.js`, and the icon fallback uses a
+  listener instead of an inline `onerror`, so the page can run under an enforced CSP later.
+
 ## [0.1.0] - 2026-12-10
 
 First tracked release of the suite.
