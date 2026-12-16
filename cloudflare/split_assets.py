@@ -28,6 +28,10 @@ HASHED = re.compile(r"^(photocraft|pdfcraft|vectorcraft|cadcraft|deckcraft|gridc
                     r"|designcraft|figcraft|materialcraft|texturecraft|wordcraft)/.*\.(wasm|js)$")
 # Report-only: browsers log what this would block, nothing is blocked yet.
 CSP_REPORT_ONLY = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: wss: blob: data:; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
+# Enforced on the main page and guide only (no inline scripts there). Keep in step
+# with the nginx template's main-page block.
+CSP_PORTAL = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
+PORTAL_PATHS = ("/", "/index.html", "/guide/*")
 BASE = ("/*\n"
         "  Cross-Origin-Opener-Policy: same-origin\n"
         "  Cross-Origin-Embedder-Policy: require-corp\n"
@@ -60,7 +64,8 @@ def main():
             kept += 1
             if HASHED.match(key) and not UNHASHED.match(key):
                 immutable.append(key)
-    rules = [BASE] + [f"/{k}\n  Cache-Control: public, max-age=31536000, immutable\n" for k in sorted(immutable)]
+    rules = [BASE] + [f"{p}\n  Content-Security-Policy: {CSP_PORTAL}\n" for p in PORTAL_PATHS] \
+        + [f"/{k}\n  Cache-Control: public, max-age=31536000, immutable\n" for k in sorted(immutable)]
     if len(rules) > 100:
         sys.exit(f"_headers would have {len(rules)} rules; Cloudflare allows 100")
     with open(os.path.join(out, "_headers"), "w") as f:

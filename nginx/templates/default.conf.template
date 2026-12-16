@@ -4,8 +4,8 @@
 
 # Security headers (Dec 2026): every location repeats them because nginx drops
 # server-level add_header lines in any location that has its own. The CSP is
-# REPORT-ONLY for now: browsers log what it would block in the console but
-# block nothing. Keep these in step with cloudflare/worker.js and
+# REPORT-ONLY on the apps: browsers log what it would block in the console but
+# block nothing. The main page and guide get an enforced CSP (their own block). Keep these in step with cloudflare/worker.js and
 # cloudflare/split_assets.py (server/test/headers.mjs checks that they match).
 server {
     listen ${PORT};
@@ -71,6 +71,23 @@ server {
     }
 
     # --- HTML documents (direct requests): always revalidate.
+    # --- Main page and guide: CSP ENFORCED (they have no inline scripts and load
+    # --- only their own files). Must stay above the index.html and directory-root
+    # --- blocks so it wins for /, /index.html, /guide/ and /guide/index.html.
+    # --- Keep CSP_PORTAL in step with cloudflare/split_assets.py.
+    location ~ ^/(guide/)?(index\.html)?$ {
+        add_header Cache-Control "no-cache" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Embedder-Policy "require-corp" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'" always;
+        try_files $uri $uri/ =404;
+    }
+
     location ~ (^|/)index\.html$ {
         add_header Cache-Control "no-cache" always;
         add_header Cross-Origin-Opener-Policy "same-origin" always;
