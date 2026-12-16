@@ -6,6 +6,17 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.5.1] - 2026-12-15
+
+The Railway copy of the site now redirects to Cloudflare.
+
+### Changed
+- Every page and file on the Railway site (`craft-suite-production-d671.up.railway.app`) answers
+  with a permanent redirect (301) to the same path, query string included, on the Cloudflare site
+  (`craft-suite.tedme.workers.dev`), which is the shared copy. Old links and bookmarks keep working.
+- `/relay/` and `/healthz` are still served on the Railway site, so tabs opened before this change
+  keep their relay connection. The Craft Relay service itself is unchanged.
+
 ## [0.2.0] - 2026-12-15
 
 Security hardening, part 1: the Craft Relay.
