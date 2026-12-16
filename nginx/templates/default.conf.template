@@ -14,6 +14,17 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # --- Moved to Cloudflare (v0.5.1, Dec 2026). The shared copy of the site is
+    # --- https://craft-suite.tedme.workers.dev, so every page and file here answers
+    # --- with a 301 to the same path and query there; old links and bookmarks keep
+    # --- working. Only /relay/ and /healthz are still served here: tabs that were
+    # --- open before the move keep their relay connection. The file blocks further
+    # --- down stay until this service is deleted, so a rollback is one deploy.
+    # --- No add_header here: nginx does not allow it in a server-level if.
+    if ($uri !~ "^/(relay/|healthz$)") {
+        return 301 https://craft-suite.tedme.workers.dev$request_uri;
+    }
+
     # Explicit types so .wasm is never served as octet-stream (required for
     # WebAssembly.instantiateStreaming) and .js as text/javascript.
     types {
