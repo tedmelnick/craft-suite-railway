@@ -3,3 +3,9 @@ dist/
 *.log
 .relay-tokens
 cloudflare/public/
+# Secrets: never commit environment files or keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key

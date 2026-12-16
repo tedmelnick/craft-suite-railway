@@ -50,6 +50,17 @@ Security hardening, part 3: site headers.
 - The main page's script moved from inline to `portal.js`, and the icon fallback uses a
   listener instead of an inline `onerror`, so the page can run under an enforced CSP later.
 
+## [0.4.1] - 2026-12-15
+
+Security hardening, part 4: the build.
+
+### Changed
+- Every app zip has a pinned SHA-256 in the `Dockerfile`; the Railway and Cloudflare builds stop
+  if a download doesn't match. Update the `*_SHA256` line whenever an app version changes.
+- GitHub Actions pinned to commit SHAs; `build-craft-web` is read-only except for its build job.
+- The relay's Dockerfile installs with `npm ci` and runs as the unprivileged `node` user.
+- `.gitignore` covers `.env` files and key files.
+
 ## [0.1.0] - 2026-12-10
 
 First tracked release of the suite.

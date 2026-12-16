@@ -24,8 +24,9 @@ on:
       - .github/workflows/build-craft-web.yml
   workflow_dispatch:
 
+# Read-only by default; only the build job, which publishes release zips, can write.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   plan:
@@ -33,7 +34,7 @@ jobs:
     outputs:
       matrix: ${{ steps.read.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: read
         run: |
           echo "matrix=$(jq -c '{include: .}' .github/craft-web-builds.json)" >> "$GITHUB_OUTPUT"
@@ -41,6 +42,8 @@ jobs:
   build:
     needs: plan
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -63,7 +66,7 @@ jobs:
 
       - name: Check out upstream ${{ matrix.app }} at ${{ matrix.ref }}
         if: steps.name.outputs.exists != 'true' && !matrix.mirror
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: storytold/${{ matrix.app }}
           ref: ${{ matrix.ref }}
@@ -72,7 +75,7 @@ jobs:
 
       - name: Check out this repo (patches)
         if: steps.name.outputs.exists != 'true' && !matrix.mirror && matrix.patch
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: self
 
@@ -94,7 +97,7 @@ jobs:
         if: steps.name.outputs.exists != 'true' && !matrix.mirror
         # The apps embed their fonts from this checkout at build time (CRAFT_FONTS_DIR),
         # as upstream's releases do; without it FigCraft has no fonts at all on the web.
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: storytold/craft-fonts
           ref: aced4137c022f1f587624d48e81ec77e1914a9cc
@@ -113,7 +116,7 @@ jobs:
             | tar -xz -C /usr/local/bin trunk
           trunk --version
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.name.outputs.exists != 'true' && !matrix.mirror
         with:
           workspaces: upstream
