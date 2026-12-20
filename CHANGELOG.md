@@ -6,6 +6,19 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.6.0] - 2026-12-19
+
+Link preview and a PDF of the guide.
+
+### Added
+- A link-preview image (`portal/card.png`, 1200x630) and Open Graph / Twitter tags on the main page
+  and the guide, so a shared link shows a card listing all 16 apps instead of a bare URL.
+- `guide/Craft-Suite-Guide.pdf`: the visitor guide as a four-page PDF, linked from the guide
+  ("Download as PDF") and from the main page. The guide also has a print layout, so printing it
+  from a browser gives the same light, ink-friendly pages.
+- `tools/build_share_assets.py` rebuilds the card and the PDF; run it after changing the app list
+  or the guide text.
+
 ## [0.5.1] - 2026-12-15
 
 The Railway copy of the site now redirects to Cloudflare.
