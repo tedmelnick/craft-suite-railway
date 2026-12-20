@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How to use Craft Suite</title>
+<meta name="description" content="A five-minute guide to Craft Suite: free creative apps that run in your browser, where your files are kept, and how to let Claude drive them.">
+<link rel="canonical" href="https://craft-suite.tedme.workers.dev/guide/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Craft Suite">
+<meta property="og:title" content="How to use Craft Suite">
+<meta property="og:description" content="A five-minute guide: getting started, your files, tips, using Claude, and troubleshooting.">
+<meta property="og:url" content="https://craft-suite.tedme.workers.dev/guide/">
+<meta property="og:image" content="https://craft-suite.tedme.workers.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Craft Suite: 16 free creative apps that run in your browser">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root {
     --bg: #14151a; --panel: #1d1f27; --line: #2a2d38;
@@ -65,6 +77,26 @@
     background: #14151a; border: 1px solid #3a3d48; font-size: 11px; vertical-align: -3px;
   }
   footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 26px; }
+
+  .pdf-link { font-size: 13.5px; text-decoration: none; color: var(--soft); margin-left: 14px; }
+  .pdf-link:hover { text-decoration: underline; }
+  @media print {
+    @page { size: Letter; margin: 16mm 15mm; }
+    :root { --bg: #fff; --panel: #fff; --line: #d6d8e0; --text: #1b1c22; --muted: #555866; --accent: #4a3fd1; --soft: #4a3fd1; --warn: #7a6a00; }
+    html, body { background: #fff; }
+    body { font-size: 11pt; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .wrap { max-width: none; padding: 0; }
+    .back, nav.toc, .pdf-link, footer a.back-foot { display: none !important; }
+    section { break-inside: avoid-page; border-radius: 8px; padding: 14px 16px; margin: 0 0 12px; }
+    #claude { break-inside: auto; }
+    h3, h2 { break-after: avoid; }
+    tr, .note, .tip, li { break-inside: avoid; }
+    code, .k, .fab { background: #f1f2f6; border-color: #d6d8e0; color: #1b1c22; }
+    .note { background: #fbf7da; } .tip { background: #eeecff; }
+    a { text-decoration: none; }
+    section a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 8.5pt; color: var(--muted); word-break: break-all; }
+    footer { font-size: 8.5pt; text-align: left; }
+  }
   @media (max-width: 560px) {
     section { padding: 18px 16px; }
     td:first-child { width: auto; }
@@ -77,7 +109,7 @@
 </head>
 <body>
 <div class="wrap">
-  <a class="back" href="../">&larr; Back to all apps</a>
+  <a class="back" href="../">&larr; Back to all apps</a><a class="pdf-link" href="Craft-Suite-Guide.pdf" download>Download as PDF</a>
   <h1>How to use Craft <span>Suite</span></h1>
   <p class="lede">Sixteen free creative apps that run right in your browser &mdash; no install, no account. Here&rsquo;s everything worth knowing in five minutes.</p>
 
@@ -168,7 +200,7 @@
     The apps are made by the ArtCraft team (<a href="https://github.com/storytold" rel="noopener">storytold</a> on GitHub), open source under MIT / Apache-2.0.
     Craft Suite is an independent community project, not made, sponsored or endorsed by the ArtCraft team; some apps here (PhotoCraft, DesignCraft, MaterialCraft and TextureCraft) are modified to add Claude control and show only a plain-text credit to the ArtCraft team. ArtCraft is a trademark of the ArtCraft Team.
     <br><span style="font-size:11.5px;opacity:.8">Adobe, Photoshop, Lightroom, Illustrator, InDesign, Acrobat, Premiere, After Effects, Animate and Substance are trademarks of Adobe Inc.; Microsoft, Excel, Word and PowerPoint of Microsoft Corporation; Figma of Figma, Inc.; AutoCAD of Autodesk, Inc. They are named only to describe what each app is similar to.</span>
-    <br><a href="../">&larr; Back to all apps</a>
+    <br><a class="back-foot" href="../">&larr; Back to all apps</a>
   </footer>
 </div>
 </body>

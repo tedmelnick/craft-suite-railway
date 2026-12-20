@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Craft Suite — Open Creative Apps</title>
+<meta name="description" content="Sixteen free, open-source creative apps — photo, vector, video, audio, documents, 3D and CAD — running entirely in your browser. No install, no account, your files stay on your device.">
+<link rel="canonical" href="https://craft-suite.tedme.workers.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Craft Suite">
+<meta property="og:title" content="Craft Suite — free creative apps in your browser">
+<meta property="og:description" content="Sixteen free creative apps that run in your browser: no install, no account, and your files stay on your device.">
+<meta property="og:url" content="https://craft-suite.tedme.workers.dev/">
+<meta property="og:image" content="https://craft-suite.tedme.workers.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Craft Suite: 16 free creative apps that run in your browser">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root {
     --bg: #14151a; --panel: #1d1f27; --panel-hover: #23262f;
@@ -84,6 +96,8 @@
     transition: background .15s, border-color .15s, color .15s;
   }
   .guide-link a:hover { color: #d6d0ff; background: rgba(109,93,246,.18); border-color: rgba(109,93,246,.65); }
+  .guide-link a.pdf { margin-left: 8px; padding: 6px 14px; font-weight: 500; background: transparent; border-color: #2a2d38; color: var(--muted); }
+  .guide-link a.pdf:hover { color: #d6d0ff; border-color: rgba(109,93,246,.65); }
   .legend { color: var(--muted); font-size: 13px; margin-top: 12px; display: inline-flex; align-items: center; gap: 7px; }
   .card .like .note { text-transform: none; letter-spacing: 0; }
   .card .no-agent { color: var(--muted); font-size: 12px; margin-top: 10px; display: flex; align-items: center; gap: 7px; }
@@ -210,7 +224,7 @@
   <p class="indep">An independent community project &mdash; not made, sponsored or endorsed by the ArtCraft team.</p>
   <p>Sixteen open-source, clean-room reimplementations of classic creative tools — pure Rust, compiled to WebAssembly, running entirely in your browser.</p>
   <p class="legend"><span class="agent" data-agent-icon></span>Every app works with Claude, except Craft Anything</p>
-  <p class="guide-link"><a href="guide/">New here? Read the 5-minute guide <span aria-hidden="true">&rarr;</span></a></p>
+  <p class="guide-link"><a href="guide/">New here? Read the 5-minute guide <span aria-hidden="true">&rarr;</span></a> <a class="pdf" href="guide/Craft-Suite-Guide.pdf" download>or get it as a PDF</a></p>
 </header>
 <section class="visit" aria-label="Using this site">
   <ul>
