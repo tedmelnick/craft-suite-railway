@@ -14,15 +14,15 @@
     "test": "tsc -p tsconfig.json && node test/e2e.mjs && node test/security.mjs && node test/urlpolicy.mjs && node test/headers.mjs && node test/build.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "express": "^4.22.3",
-    "ws": "^8.23.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "express": "^5.3.0",
+    "ws": "^8.23.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/express": "^4.17.21",
-    "@types/node": "^22.10.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
     "@types/ws": "^8.5.13",
-    "typescript": "^5.7.2"
+    "typescript": "^7.1.2"
   }
 }
