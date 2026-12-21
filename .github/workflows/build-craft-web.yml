@@ -34,7 +34,7 @@ jobs:
     outputs:
       matrix: ${{ steps.read.outputs.matrix }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: read
         run: |
           echo "matrix=$(jq -c '{include: .}' .github/craft-web-builds.json)" >> "$GITHUB_OUTPUT"
@@ -66,7 +66,7 @@ jobs:
 
       - name: Check out upstream ${{ matrix.app }} at ${{ matrix.ref }}
         if: steps.name.outputs.exists != 'true' && !matrix.mirror
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: storytold/${{ matrix.app }}
           ref: ${{ matrix.ref }}
@@ -75,7 +75,7 @@ jobs:
 
       - name: Check out this repo (patches)
         if: steps.name.outputs.exists != 'true' && !matrix.mirror && matrix.patch
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: self
 
@@ -97,7 +97,7 @@ jobs:
         if: steps.name.outputs.exists != 'true' && !matrix.mirror
         # The apps embed their fonts from this checkout at build time (CRAFT_FONTS_DIR),
         # as upstream's releases do; without it FigCraft has no fonts at all on the web.
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: storytold/craft-fonts
           ref: aced4137c022f1f587624d48e81ec77e1914a9cc
