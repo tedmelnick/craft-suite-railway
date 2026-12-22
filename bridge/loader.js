@@ -102,7 +102,7 @@
   function urlProblem(raw) {
     var u;
     try { u = new URL(raw); } catch (e) { return "not a valid absolute URL"; }
-    var h = u.hostname.toLowerCase();
+    var h = u.hostname.toLowerCase().replace(/\.+$/, ""); // "nas.local." is "nas.local"
     if (u.protocol !== "https:") return "only https URLs are allowed";
     if (u.username || u.password) return "URLs with a user name or password are not allowed";
     if (h === "localhost" || h.indexOf(".") === -1 || /\.(localhost|local|lan|internal|intranet|home|home\.arpa|corp|private)$/.test(h)) return h + " is a local address";
@@ -281,22 +281,46 @@
   }
 
   /* ---------- websocket ---------- */
-  var legacyRelays = {}; // relay URL -> true once it only took the token in the URL
+  /* The token goes in the first message (hello), never in the URL, where proxy
+   * logs could keep it. Relays older than version 4 (Dec 15, 2026) only read it
+   * from the URL. The page can't tell an old relay from one that is down or
+   * refusing this site, so it never falls back by itself: after a refusal it
+   * OFFERS the old way, and only the user's click puts the token in a URL.
+   * It isn't offered for this site's own relay (same address, always current)
+   * or for a relay that has accepted the new way before. The choice lasts for
+   * this tab, until a refusal, a disconnect, or a relay that no longer needs it. */
+  var LEGACY_KEY = "craftRelayOldWay", MODERN_KEY = "craftRelayNewWay";
+  function relayBase(url) {
+    if (/^\/[^/]/.test(url)) url = location.origin + url;
+    return url.replace(/\/+$/, "");
+  }
+  function isOwnRelay(url) {
+    try { return new URL(relayBase(url).replace(/^ws/, "http")).host === location.host; } catch (e) { return true; }
+  }
+  function modernRelays() {
+    try { var l = JSON.parse(localStorage.getItem(MODERN_KEY) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
+  function rememberModern(url) {
+    var base = relayBase(url), l = modernRelays();
+    if (l.indexOf(base) !== -1) return;
+    try { localStorage.setItem(MODERN_KEY, JSON.stringify([base].concat(l).slice(0, 20))); } catch (e) { /* ignore */ }
+  }
+  function mayUseOldWay(url) { return !isOwnRelay(url) && modernRelays().indexOf(relayBase(url)) === -1; }
+  function usesOldWay(url) { return mayUseOldWay(url) && sessionStorage.getItem(LEGACY_KEY) === relayBase(url); }
+  function setOldWay(url) {
+    try { if (url) sessionStorage.setItem(LEGACY_KEY, relayBase(url)); else sessionStorage.removeItem(LEGACY_KEY); } catch (e) { /* ignore */ }
+  }
   function connect(url, token) {
     dbg("connect requested, url:", url, "token length:", token.length);
     closeSocket(false);
     setStatus("connecting");
     var ws;
     try {
-      // A relative RELAY_URL ("/relay") is same-origin: nginx proxies /relay/
-      // to craft-relay, so deployments work without knowing its public domain.
-      if (/^\/[^/]/.test(url)) url = location.origin + url;
-      // The token goes in the first message (hello), not the URL, so proxy logs
-      // never see it. A relay older than version 4 only reads it from the URL:
-      // if one refuses the connection outright, retry once the old way.
-      var legacy = !!legacyRelays[url];
-      var wsUrl = url.replace(/^http(s?):\/\//, "ws$1://").replace(/\/+$/, "") + "/bridge" + (legacy ? "?token=" + encodeURIComponent(token) : "");
-      dbg("opening websocket:", wsUrl.replace(/token=[^&]*/, "token=***"), legacy ? "(old relay: token in URL)" : "");
+      // A relative RELAY_URL ("/relay") is same-origin: the site proxies /relay/
+      // to its relay, so deployments work without knowing its public domain.
+      var legacy = usesOldWay(url); // only after the user clicked "Connect the old way"
+      var wsUrl = relayBase(url).replace(/^http(s?):\/\//, "ws$1://") + "/bridge" + (legacy ? "?token=" + encodeURIComponent(token) : "");
+      dbg("opening websocket:", wsUrl.replace(/token=[^&]*/, "token=***"), legacy ? "(old way: token in URL)" : "");
       ws = new WebSocket(wsUrl);
     } catch (e) {
       dbg("websocket constructor failed:", e && e.message);
@@ -320,6 +344,8 @@
       if (m.type === "welcome") {
         state.sessionId = m.sessionId;
         setStatus("connected");
+        showOldWayOffer(null);
+        if (m.relayVersion >= 4) { rememberModern(url); setOldWay(null); }
         showRelayNotice(typeof m.relayVersion === "number" ? m.relayVersion : 1);
         setNote("session " + m.sessionId + (state.versionOk === false ? " · adapter version mismatch (tools disabled)" : ""));
       } else if (m.type === "request") {
@@ -330,16 +356,11 @@
     };
     ws.onclose = function (ev) {
       dbg("socket closed:", ev.code, ev.reason);
+      if (state.ws !== ws) return; // disconnected by the user, or replaced by a newer connection
       state.sessionId = null;
-      if (state.manualClose) { setStatus("idle"); return; }
-      if (!opened && !legacy && state.ws === ws) {
-        // Refused before opening: maybe a relay older than version 4. Try once
-        // with the token in the URL; a current relay refuses that the same way
-        // if the real problem is the origin or the token.
-        legacyRelays[url] = true;
-        dbg("relay refused the connection; retrying the old way (token in URL)");
-        connect(url, token);
-        return;
+      if (!opened) {
+        if (legacy) setOldWay(null); // refused: don't keep putting the token in URLs
+        if (mayUseOldWay(url)) showOldWayOffer(url, token);
       }
       if (ev.code === 1008) setNote(ev.reason || "the relay refused this connection (check the bridge token)");
       setStatus("reconnecting");
@@ -393,10 +414,10 @@
         var allow = tool === "run_command" && adapter.readOnlyCommands && adapter.readOnlyCommands.indexOf(args.command) !== -1;
         if (!allow) { pushLog({ t: Date.now(), tool: tool + ":" + (args.command || ""), err: "read-only mode" }); reply(m.id, false, "read-only mode is on: only listing/inspect/get_image work"); return; }
       }
-      var cmds = tool === "run_batch" ? (args.commands || []).map(function (c) { return c.command; }) : [args.command];
+      var cmds = tool === "run_batch" ? (args.commands || []) : [args];
       for (var i = 0; i < cmds.length; i++) {
-        var hit = window.CraftRelayDenied && window.CraftRelayDenied(cmds[i]);
-        if (hit) { pushLog({ t: Date.now(), tool: tool + ":" + cmds[i], err: "denylist" }); reply(m.id, false, 'command "' + cmds[i] + '" is on the denylist (' + hit + ") and was blocked in the page"); return; }
+        var hit = window.CraftRelayDenied && window.CraftRelayDenied(cmds[i].command, cmds[i].params, APP);
+        if (hit) { pushLog({ t: Date.now(), tool: tool + ":" + cmds[i].command, err: "denylist" }); reply(m.id, false, 'command "' + cmds[i].command + '" is on the denylist (' + hit + ") and was blocked in the page"); return; }
       }
     }
     if (tool === "send_file" && state.readOnly) {
@@ -503,7 +524,7 @@
    * relays from before that send none, which counts as 1. This file is served by
    * the site, so it always knows the newest relay. Bump RELAY_LATEST with every
    * relay change; raise RELAY_REQUIRED only when an older relay would actually fail. */
-  var RELAY_LATEST = 4, RELAY_REQUIRED = 1;
+  var RELAY_LATEST = 5, RELAY_REQUIRED = 1;
   var relayEl, fabEl;
   function showRelayNotice(v) {
     if (!relayEl) return;
@@ -520,6 +541,26 @@
     relayEl.appendChild(el("div", { text: "On GitHub, open your copy of the Craft Suite project → Sync fork → Update branch. Railway rebuilds your relay in a few minutes; then reconnect here." }));
     var how = el("a", { text: "How to update", href: "/guide/#claude", target: "_blank", rel: "noopener" });
     relayEl.appendChild(how);
+  }
+
+  /* Shown after a relay refused the connection and might be too old to take the
+   * token the safe way. Nothing happens until the user clicks. */
+  var oldWayEl;
+  function showOldWayOffer(url, token) {
+    if (!oldWayEl) return;
+    oldWayEl.style.display = url ? "block" : "none";
+    oldWayEl.textContent = "";
+    if (!url) return;
+    oldWayEl.appendChild(el("b", { text: "Couldn't connect to this relay" }));
+    oldWayEl.appendChild(el("div", { text: "Check that it is running and that its ALLOWED_ORIGINS includes " + location.origin + "." }));
+    oldWayEl.appendChild(el("div", { text: "If it was last updated before Dec 15, 2026, update it (best), or connect the old way. The old way puts your bridge token in the web address, where your hosting service's logs may keep it." }));
+    oldWayEl.appendChild(el("button", { class: "mini", text: "Connect the old way", onclick: function () {
+      showOldWayOffer(null);
+      setOldWay(url);
+      connect(url, token);
+    } }));
+    oldWayEl.appendChild(document.createTextNode(" "));
+    oldWayEl.appendChild(el("a", { text: "How to update", href: "/guide/#claude", target: "_blank", rel: "noopener" }));
   }
 
   /* ---------- UI (shadow DOM so app CSS cannot touch it) ---------- */
@@ -638,6 +679,8 @@
     connectBtn = el("button", { class: "act", text: "Connect agent", onclick: doConnect });
     disconnectBtn = el("button", { class: "act ghost", text: "Disconnect", onclick: function () {
       sessionStorage.removeItem("craftRelayToken");
+      setOldWay(null);
+      showOldWayOffer(null);
       closeSocket(true);
       setNote("");
     } });
@@ -647,6 +690,8 @@
     panel.appendChild(noteEl);
     relayEl = el("div", { class: "relay", style: "display:none;" });
     panel.appendChild(relayEl);
+    oldWayEl = el("div", { class: "relay available", style: "display:none;" });
+    panel.appendChild(oldWayEl);
     panel.appendChild(el("label", { text: "Relay URL" }));
     panel.appendChild(urlInput);
     panel.appendChild(el("label", { text: "Bridge token" }));

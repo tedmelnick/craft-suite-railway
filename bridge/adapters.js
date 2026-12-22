@@ -37,6 +37,7 @@
       if (typeof bytes === "string") bytes = new TextEncoder().encode(bytes);
       return fetch(url, {
         method: method || "PUT",
+        redirect: "error", // the address was approved, not wherever it might forward the file to
         headers: { "Content-Type": MIME[extOf(path)] || "application/octet-stream" },
         body: bytes
       }).then(function (resp) {
@@ -54,19 +55,111 @@
     return new File([fromBase64(b64)], name);
   }
   window.CraftRelayFileKit = { toBase64: toBase64, fromBase64: fromBase64, mimeFor: function (p) { return MIME[extOf(p)] || "application/octet-stream"; }, toFile: toFile };
-  /* Denylist — local copy of the relay's patterns: defense in depth (the
-   * page's read-only mode and the relay both re-check). */
+  /* Denylist: the page's own copy of server/src/denylist.ts, so an older or
+   * misbehaving relay can't get past it. Commands that quit, close, revert or
+   * lose work for good are refused, also when they are carried inside a batch,
+   * menu, macro, script or command line. KEEP IN STEP with the relay's copy;
+   * server/test/denylist.mjs runs both over the same commands. */
   var DENY = [
-    "app.quit", "quit", "project.close", "document.close", "close.project", "file.close",
+    "project.close", "document.close", "close.project", "file.close",
     "library.delete", "delete.library", "photo.delete", "photos.delete",
-    "library.wipe", "library.clear", "catalog.delete", "file.delete",
-    "history.clear", "undo.all", "library.remove", "reject.delete",
-    "composition.delete.all", "project.new", "project.revert"
+    "library.wipe", "library.clear", "catalog.delete",
+    "file.delete", "delete.file",
+    "history.clear", "undo.all",
+    "library.remove", "reject.delete",
+    "composition.delete.all", "project.revert",
   ];
-  function denied(cmd) {
-    var c = String(cmd || "").toLowerCase();
-    if (/(bulk|all)\.(overwrite|replace|delete)/.test(c)) return c;
-    for (var i = 0; i < DENY.length; i++) if (c.indexOf(DENY[i]) !== -1) return DENY[i];
+  var DENY_RULES = [
+    /(^|[._:])quit/,
+    /(bulk|all)\.(overwrite|replace|delete)/,
+    /^(control:)?close(all)?$/,
+    /(^|[.:])(session|package|window|app|doc|activedocument)\.close($|all|other|presentation)/,
+    /(^|[.:])(file|session|document|doc|activedocument)\.revert/,
+    /(clear|purge|delete)_?(undo|histor)/,
+    /histor(y|ies)\.(clear|delete|purge)/,
+    /(^|[.:])edit\.purge/,
+    /recovery\.discard|discardrecovery|collab\.forgetfile|version\.delete/,
+    /(^|[.:])storage\.clear|runshutdownscripts/,
+    /(^|[.:])(session|project)\.new$/,
+    /(^|[.:])(prefs|shortcuts)\.reset$/,
+    /presets?\w*\.(delete|remove)|(delete|remove)\w*preset|(^|[.:])templates\.delete/,
+  ];
+  var DENY_APP = {
+    effectcraft: /(^|[.:])file\.newproject$/,
+    texturecraft: /(^|[.:])file\.new$/
+  };
+  var ID_KEYS = { command: 1, commandid: 1, cmd: 1, id: 1, method: 1 }, LIST_KEYS = { commands: 1, steps: 1 };
+  var SCRIPT_COMMAND = /(^|[._:])(script|lisp)([._]|$)|scripts?\.browse|(run|new|install|check)script|(^|[.:])cmdline\.|plugin\.run/;
+  var COMMAND_LINE = /(^|[.:])cmdline\.|^(control:)?script$/;
+  function scriptKind(c) { return COMMAND_LINE.test(c) ? "line" : SCRIPT_COMMAND.test(c) ? "text" : false; }
+  function deniedId(cmd, app) {
+    var c = String(cmd == null ? "" : cmd).trim().toLowerCase(), i;
+    for (i = 0; i < DENY.length; i++) if (c.indexOf(DENY[i]) !== -1) return DENY[i];
+    for (i = 0; i < DENY_RULES.length; i++) if (DENY_RULES[i].test(c)) return c;
+    return Object.prototype.hasOwnProperty.call(DENY_APP, app) && DENY_APP[app].test(c) ? c : null;
+  }
+  function denied(cmd, params, app) {
+    app = app || "";
+    var outer = deniedId(cmd, app);
+    if (outer) return outer;
+    var c = String(cmd == null ? "" : cmd).trim().toLowerCase();
+    if (params && typeof params === "object" && !Array.isArray(params)) {
+      var word = function (v) { return String(v).toLowerCase(); };
+      if ((params.discard !== undefined && params.discard !== false && params.discard !== null) || word(params.action) === "discard" || word(params.option) === "discard") return c + " with discard";
+      if (params.save === false && /close/.test(c)) return c + " without saving";
+    }
+    return deniedInside(params, app, scriptKind(c), 0);
+  }
+  function deniedInside(value, app, script, depth) {
+    var i, hit;
+    if (depth > 40) return "parameters nested too deeply to check";
+    if (typeof value === "string") {
+      if (/^\s*[[{]/.test(value)) {
+        var inner;
+        try { inner = JSON.parse(value); } catch (e) { inner = undefined; }
+        if (inner !== undefined) { hit = deniedInside(inner, app, script, depth + 1); if (hit) return hit; }
+      }
+      return script ? deniedScript(value, app, script) : null;
+    }
+    if (!value || typeof value !== "object") return null;
+    if (Array.isArray(value)) {
+      if (value.length === 2 && typeof value[0] === "string" && value[1] && typeof value[1] === "object") {
+        hit = denied(value[0], value[1], app);
+        if (hit) return hit;
+      }
+      for (i = 0; i < value.length; i++) { hit = deniedInside(value[i], app, script, depth + 1); if (hit) return hit; }
+      return null;
+    }
+    var keys = Object.keys(value);
+    for (i = 0; i < keys.length; i++) {
+      var v = value[keys[i]], k = keys[i].toLowerCase();
+      if (ID_KEYS[k] === 1 && typeof v === "string") {
+        var flags = null;
+        if (value.params && typeof value.params === "object") {
+          flags = {};
+          for (var f in value.params) if (value.params[f] === null || typeof value.params[f] !== "object") flags[f] = value.params[f];
+        }
+        var kind = scriptKind(v.toLowerCase());
+        hit = denied(v, flags, app) || (kind ? deniedInside(value.params, app, kind, depth + 1) : null);
+        if (hit) return hit;
+      } else if (LIST_KEYS[k] === 1 && Array.isArray(v)) {
+        for (var j = 0; j < v.length; j++) if (typeof v[j] === "string") { hit = deniedId(v[j], app); if (hit) return hit; }
+      }
+      hit = deniedInside(v, app, script, depth + 1);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  function deniedScript(text, app, kind) {
+    var texts = [text], i, j;
+    if (text.length >= 8 && text.length % 4 === 0 && /^[A-Za-z0-9+/]+=*$/.test(text)) { try { texts.push(atob(text)); } catch (e) { /* not base64 */ } }
+    for (i = 0; i < texts.length; i++) {
+      var t = texts[i], ids = t.match(/[A-Za-z]\w*(?:\s*\.\s*\w+)+/g) || [];
+      for (j = 0; j < ids.length; j++) { var hit = deniedId(ids[j].replace(/\s+/g, ""), app); if (hit) return hit; }
+      var m = t.match(/\]\s*\.\s*(quit|close|revert)\b/i) || t.match(/["'`]\s*[_.]*(quit|exit|close|closeall|revert)\s*["'`]/i) ||
+        t.match(kind === "line" ? /(?:^|[\s;(])[_.'-]*(quit|exit|close|closeall)(?=$|[\s;)])/i : /(?:^|[\r\n;])\s*(quit|exit|close|closeall)\s*(?=$|[\r\n;])/i);
+      if (m) return m[1].toLowerCase() + " in script or command-line text" + (kind === "line" && /^close$/i.test(m[1]) ? "; to close a polyline type c instead" : "");
+    }
     return null;
   }
 

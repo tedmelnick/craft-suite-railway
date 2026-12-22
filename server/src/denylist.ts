@@ -1,38 +1,155 @@
-/** Destructive-command denylist. Enforced in the relay for every run_command
- *  and run_batch entry, and re-enforced by the bridge's read-only toggle.
- *  Command ids come from the apps' control-channel catalogs; extend via the
- *  DENYLIST env var (comma-separated, matched case-insensitively as substrings). */
+/** Commands this relay refuses to pass on: anything that quits an app, closes or
+ *  reverts what is open, or loses work for good (undo history, recovery copies,
+ *  saved presets, all settings). Deletes that can be undone (layer.delete,
+ *  slide.delete ...) are allowed.
+ *
+ *  Many app commands carry other commands inside them: command.batch,
+ *  engine.batch, action.batch, command.run, ui.command, ui.menu.invoke, macros,
+ *  recorded actions, script text, CADCraft's command line. checkCall() looks
+ *  inside the parameters too, at any depth.
+ *
+ *  Limits, on purpose: raw clicks and key presses (ui.click, ui.key, ui.text)
+ *  can't be judged here, and script text is only searched for the obvious
+ *  spellings. The page's read-only mode blocks all of those.
+ *
+ *  KEEP IN STEP with the copy in bridge/adapters.js (the page checks again);
+ *  server/test/denylist.mjs runs both over the same commands. Owners can add
+ *  patterns with the DENYLIST env var (comma-separated, case-insensitive
+ *  substrings of a command id). */
 
 const DEFAULT_PATTERNS = [
-  // cross-app: quit / close / delete / wipe anything
-  "app.quit", "quit",
   "project.close", "document.close", "close.project", "file.close",
   "library.delete", "delete.library", "photo.delete", "photos.delete",
   "library.wipe", "library.clear", "catalog.delete",
   "file.delete", "delete.file",
   "history.clear", "undo.all",
-  // lightcraft develop pipeline
   "library.remove", "reject.delete",
-  // effectcraft / filmcraft project mutation beyond editing
-  "composition.delete.all", "project.new", "project.revert",
+  "composition.delete.all", "project.revert",
 ];
 
+/** Matched against the lower-cased command id. */
+const RULES: RegExp[] = [
+  /(^|[._:])quit/,
+  /(bulk|all)\.(overwrite|replace|delete)/,
+  /^(control:)?close(all)?$/,                                         // CADCraft
+  /(^|[.:])(session|package|window|app|doc|activedocument)\.close($|all|other|presentation)/,
+  /(^|[.:])(file|session|document|doc|activedocument)\.revert/,
+  /(clear|purge|delete)_?(undo|histor)/,                              // edit.clearHistory, edit.purgeUndo
+  /histor(y|ies)\.(clear|delete|purge)/,
+  /(^|[.:])edit\.purge/,
+  /recovery\.discard|discardrecovery|collab\.forgetfile|version\.delete/,
+  /(^|[.:])storage\.clear|runshutdownscripts/,
+  /(^|[.:])(session|project)\.new$/,                                            // SoundCraft, TextureCraft: replaces what is open
+  /(^|[.:])(prefs|shortcuts)\.reset$/,
+  /presets?\w*\.(delete|remove)|(delete|remove)\w*preset|(^|[.:])templates\.delete/,
+];
+
+/** Commands that lose work only in one app (elsewhere the same id is harmless). */
+const APP_RULES: Record<string, RegExp> = {
+  effectcraft: /(^|[.:])file\.newproject$/,   // replaces the open project, no undo
+  texturecraft: /(^|[.:])file\.new$/,         // same
+};
+
+const ID_KEYS = new Set(["command", "commandid", "cmd", "id", "method"]);
+const LIST_KEYS = new Set(["commands", "steps"]);
+const SCRIPT_COMMAND = /(^|[._:])(script|lisp)([._]|$)|scripts?\.browse|(run|new|install|check)script|(^|[.:])cmdline\.|plugin\.run/;
+// Here every word can start a command, because a space acts as Enter.
+const COMMAND_LINE = /(^|[.:])cmdline\.|^(control:)?script$/;
+const MAX_DEPTH = 40;
+
 export class Denylist {
-  private patterns: string[];
+  private extra: string[];
 
   constructor(extraCsv = "") {
-    this.patterns = [...DEFAULT_PATTERNS];
-    for (const p of extraCsv.split(",")) {
-      const t = p.trim().toLowerCase();
-      if (t && !this.patterns.includes(t)) this.patterns.push(t);
-    }
+    this.extra = extraCsv.split(",").map((p) => p.trim().toLowerCase()).filter(Boolean);
   }
 
-  /** Returns a matching pattern, or null if the command is allowed. */
-  check(command: string): string | null {
-    const c = command.toLowerCase();
-    // "bulk" / "all" + overwrite-flavored verbs are denied as a class
-    if (/(bulk|all)\.(overwrite|replace|delete)/.test(c)) return c;
-    return this.patterns.find((p) => c === p || c.includes(p)) ?? null;
+  /** Checks one command id. Returns what matched, or null if it is allowed. */
+  check(command: string, app = ""): string | null {
+    const c = String(command ?? "").trim().toLowerCase();
+    const hit = DEFAULT_PATTERNS.find((p) => c.includes(p)) ?? this.extra.find((p) => c.includes(p));
+    if (hit) return hit;
+    if (RULES.some((r) => r.test(c))) return c;
+    const own = Object.hasOwn(APP_RULES, app) ? APP_RULES[app] : null;
+    return own?.test(c) ? c : null;
   }
+
+  /** Checks a command and everything its parameters would run. */
+  checkCall(command: string, params: unknown, app = ""): string | null {
+    const outer = this.check(command, app);
+    if (outer) return outer;
+    const c = String(command ?? "").trim().toLowerCase();
+    if (params && typeof params === "object" && !Array.isArray(params)) {
+      const p = params as Record<string, unknown>;
+      const word = (v: unknown) => String(v).toLowerCase();
+      if ((p.discard !== undefined && p.discard !== false && p.discard !== null) || word(p.action) === "discard" || word(p.option) === "discard") return `${c} with discard`;
+      if (p.save === false && /close/.test(c)) return `${c} without saving`;
+    }
+    return this.walk(params, app, kindOf(c), 0);
+  }
+
+  private walk(value: unknown, app: string, script: ScriptKind, depth: number): string | null {
+    if (depth > MAX_DEPTH) return "parameters nested too deeply to check";
+    if (typeof value === "string") {
+      if (/^\s*[[{]/.test(value)) {           // JSON passed as text
+        let inner: unknown;
+        try { inner = JSON.parse(value); } catch { inner = undefined; }
+        if (inner !== undefined) { const hit = this.walk(inner, app, script, depth + 1); if (hit) return hit; }
+      }
+      return script ? this.scanScript(value, app, script) : null;
+    }
+    if (!value || typeof value !== "object") return null;
+    if (Array.isArray(value)) {
+      // A recorded step can be written [commandId, params].
+      if (value.length === 2 && typeof value[0] === "string" && value[1] && typeof value[1] === "object") {
+        const hit = this.checkCall(value[0], value[1], app);
+        if (hit) return hit;
+      }
+      for (const v of value) { const hit = this.walk(v, app, script, depth + 1); if (hit) return hit; }
+      return null;
+    }
+    const obj = value as Record<string, unknown>;
+    for (const key of Object.keys(obj)) {
+      const v = obj[key], k = key.toLowerCase();
+      if (ID_KEYS.has(k) && typeof v === "string") {
+        // Only this step's own params belong to it; the loop below walks the rest.
+        const hit = this.checkCall(v, obj.params && typeof obj.params === "object" && depth < MAX_DEPTH ? shallow(obj.params) : null, app)
+          ?? (kindOf(v.toLowerCase()) ? this.walk(obj.params, app, kindOf(v.toLowerCase()), depth + 1) : null);
+        if (hit) return hit;
+      } else if (LIST_KEYS.has(k) && Array.isArray(v)) {
+        for (const s of v) if (typeof s === "string") { const hit = this.check(s, app); if (hit) return hit; }
+      }
+      const hit = this.walk(v, app, script, depth + 1);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  /** Script or command-line text: look for denied ids and plain quit/close words. */
+  private scanScript(text: string, app: string, kind: ScriptKind): string | null {
+    const texts = [text];
+    if (text.length >= 8 && text.length % 4 === 0 && /^[A-Za-z0-9+/]+=*$/.test(text)) texts.push(Buffer.from(text, "base64").toString("latin1"));
+    for (const t of texts) {
+      for (const m of t.matchAll(/[A-Za-z]\w*(?:\s*\.\s*\w+)+/g)) {
+        const hit = this.check(m[0].replace(/\s+/g, ""), app);
+        if (hit) return hit;
+      }
+      const m = t.match(/\]\s*\.\s*(quit|close|revert)\b/i) ?? t.match(/["'`]\s*[_.]*(quit|exit|close|closeall|revert)\s*["'`]/i)
+        ?? t.match(kind === "line" ? /(?:^|[\s;(])[_.'-]*(quit|exit|close|closeall)(?=$|[\s;)])/i : /(?:^|[\r\n;])\s*(quit|exit|close|closeall)\s*(?=$|[\r\n;])/i);
+      if (m) return `${m[1].toLowerCase()} in script or command-line text${kind === "line" && /^close$/i.test(m[1]) ? "; to close a polyline type c instead" : ""}`;
+    }
+    return null;
+  }
+}
+
+type ScriptKind = false | "text" | "line";
+function kindOf(command: string): ScriptKind {
+  return COMMAND_LINE.test(command) ? "line" : SCRIPT_COMMAND.test(command) ? "text" : false;
+}
+
+/** The step's params without nested containers: checkCall only needs its flags here. */
+function shallow(params: object): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(params)) if (v === null || typeof v !== "object") out[k] = v;
+  return out;
 }

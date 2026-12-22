@@ -1,7 +1,9 @@
 /* Relay security tests (Dec 2026 hardening). Spawns its own relay and checks:
  *  - the token is checked before a request body is read
  *  - compressed request bodies are refused
- *  - failed logins and failed bridge connections are rate-limited per client
+ *  - failures are counted per client, but a correct token always works
+ *  - a flood of silent sockets can't keep a real tab out
+ *  - malformed connections don't crash the relay
  *  - file names and upload URLs are not written to the relay's log
  *  - errors never show stack traces, even without NODE_ENV=production
  *  - send_file / put_file refuse local, private and plain-http URLs
@@ -11,6 +13,7 @@
  */
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import net from "node:net";
 import zlib from "node:zlib";
 import WebSocket from "ws";
 
@@ -63,7 +66,7 @@ export async function fakeTab(base, answer, connect = (u) => new WebSocket(`${u}
   return { ws, seen };
 }
 
-const relay = startRelay({ NODE_ENV: "", URL_ALLOW_HOSTS: "localhost:8765" });
+const relay = startRelay({ NODE_ENV: "", URL_ALLOW_HOSTS: "localhost:8765,bucket.example", SEND_ALLOW_HOSTS: "uploads.example.com" });
 await sleep(1500);
 
 try {
@@ -111,6 +114,12 @@ try {
   r = await mcpCall(31, "send_file", { path: "/a.pdf", url: "http://example.com/upload" });
   ok("send_file to plain http refused", r.json?.result?.isError === true && r.json.result.content[0].text.includes("https"), r.text.slice(0, 160));
   ok("refused calls never reached the tab", tab.seen.length === before, `${tab.seen.length} vs ${before}`);
+  r = await mcpCall(34, "send_file", { path: "/a.pdf", url: "https://example.com/upload" });
+  ok("send_file to a site that isn't listed is refused and names the setting", r.json?.result?.isError === true && r.json.result.content[0].text.includes("SEND_ALLOW_HOSTS"), r.text.slice(0, 200));
+  r = await mcpCall(35, "run_command", { command: "command.batch", params: { commands: [{ command: "layer.add" }, { command: "file.revert" }] } });
+  ok("a denied command inside a batch is refused by the relay", r.json?.result?.isError === true && r.json.result.content[0].text.includes("denylist"), r.text.slice(0, 200));
+  ok("still nothing reached the tab", tab.seen.length === before, `${tab.seen.length} vs ${before}`);
+  await sleep(1100); // the relay allows 10 calls a second
   r = await mcpCall(32, "send_file", { path: "/a.pdf", url: "http://localhost:8765/in" });
   await sleep(100);
   const last = tab.seen[tab.seen.length - 1];
@@ -121,33 +130,68 @@ try {
   tab.ws.close();
   await sleep(1100); // let the 10 calls/second bucket refill
 
-  // --- Fix 03: failed logins / bridge connections limited per client ----------
-  const strict = startRelay({ AUTH_FAIL_LIMIT: "3" }, PORT + 1);
+  // --- Failed logins / bridge connections: counted, but never a lockout --------
+  const strict = startRelay({ AUTH_FAIL_LIMIT: "3", RAILWAY_PROJECT_ID: "" }, PORT + 1);
+  const onRailway = startRelay({ AUTH_FAIL_LIMIT: "3", RAILWAY_PROJECT_ID: "test" }, PORT + 4);
   await sleep(1200);
+  const B2 = `http://127.0.0.1:${PORT + 1}`, B5 = `http://127.0.0.1:${PORT + 4}`;
+  const post = (b, headers) => fetch(`${b}/mcp`, { method: "POST", headers: { ...jsonHeaders, ...headers }, body: JSON.stringify(initBody) });
+  const wrong = { authorization: "Bearer wrong-wrong-wrong-wrong-wrong-wrong" };
+  /** Connects and says hello; resolves with "welcome", a close code or an HTTP status. */
+  const join = (b, hello, headers = {}) => new Promise((res) => {
+    const w = new WebSocket(`${b.replace("http", "ws")}/bridge`, { origin: ORIGIN, headers });
+    w.on("open", () => w.send(JSON.stringify(hello)));
+    w.on("message", (raw) => { if (JSON.parse(String(raw)).type === "welcome") { res("welcome"); w.close(); } });
+    w.on("close", (c) => res(c));
+    w.on("unexpected-response", (_q, resp) => res(resp.statusCode));
+    w.on("error", () => {});
+    setTimeout(() => res("timeout"), 3000);
+  });
+  const hi = { type: "hello", app: "pdfcraft", version: "v0.21.1", tabId: "t" };
   try {
-    const B2 = `http://127.0.0.1:${PORT + 1}`;
-    const post = (headers) => fetch(`${B2}/mcp`, { method: "POST", headers: { ...jsonHeaders, ...headers }, body: JSON.stringify(initBody) });
-    const bad = { authorization: "Bearer wrong-wrong-wrong-wrong-wrong-wrong", "x-forwarded-for": "203.0.113.7" };
     const codes = [];
-    for (let i = 0; i < 4; i++) codes.push((await post(bad)).status);
-    ok("3 failed logins get 401, the 4th gets 429", codes.join(",") === "401,401,401,429", codes.join(","));
-    r = await post({ ...auth, "x-forwarded-for": "203.0.113.7" });
-    ok("blocked client is refused even with the right token", r.status === 429, `status ${r.status}`);
-    r = await post({ ...auth, "x-forwarded-for": "198.51.100.9" });
-    ok("other clients are unaffected", r.status === 200, `status ${r.status}`);
+    for (let i = 0; i < 5; i++) codes.push((await post(B2, { ...wrong, "x-forwarded-for": `203.0.113.${i}`, "cf-connecting-ip": `198.51.100.${i}`, "x-real-ip": `192.0.2.${i}` })).status);
+    ok("changing the address headers doesn't dodge the limit", codes.join(",") === "401,401,401,429,429", codes.join(","));
+    r = await post(B2, auth);
+    ok("the right token works from an address that is over the limit", r.status === 200, `status ${r.status}`);
 
-    const wsStatus = (headers) => new Promise((res) => {
-      const ws = new WebSocket(`${B2.replace("http", "ws")}/bridge?token=nope`, { origin: ORIGIN, headers });
-      ws.on("unexpected-response", (_req, resp) => res(resp.statusCode));
-      ws.on("open", () => { ws.close(); res("open"); });
-      ws.on("error", () => res("error"));
-      setTimeout(() => res("timeout"), 2000);
-    });
-    const wcodes = [];
-    for (let i = 0; i < 4; i++) wcodes.push(await wsStatus({ "x-forwarded-for": "203.0.113.50" }));
-    ok("3 failed bridge connections refused, the 4th gets 429", wcodes.slice(0, 3).every((c) => c === 403) && wcodes[3] === 429, wcodes.join(","));
+    const rail = [];
+    for (let i = 0; i < 4; i++) rail.push((await post(B5, { ...wrong, "x-real-ip": "203.0.113.7", "x-forwarded-for": `10.0.0.${i}` })).status);
+    ok("on Railway, failures are counted by X-Real-IP", rail.join(",") === "401,401,401,429", rail.join(","));
+    r = await post(B5, { ...wrong, "x-real-ip": "198.51.100.9" });
+    ok("other clients are counted separately", r.status === 401, `status ${r.status}`);
+
+    for (let i = 0; i < 5; i++) await join(B2, { ...hi, token: "wrong-wrong-wrong" });
+    const back = await join(B2, { ...hi, token: BRIDGE_TOKEN });
+    ok("the right bridge token works from an address that is over the limit", back === "welcome", String(back));
+
+    // 60 sockets that never say hello: more than the waiting room holds.
+    const flood = Array.from({ length: 60 }, () => { const w = new WebSocket(`${B2.replace("http", "ws")}/bridge`, { origin: ORIGIN }); w.on("error", () => {}); w.on("unexpected-response", () => {}); return w; });
+    await sleep(600);
+    const real = await join(B2, { ...hi, token: BRIDGE_TOKEN });
+    ok("a real tab gets in during a flood of silent sockets", real === "welcome", String(real));
+    ok("the waiting room stays capped", flood.filter((w) => w.readyState === WebSocket.OPEN).length <= 50, String(flood.filter((w) => w.readyState === WebSocket.OPEN).length));
+    ok("a flood doesn't flood the log", (strict.logs.match(/bridge_rejected/g) ?? []).length <= 3, String((strict.logs.match(/bridge_rejected/g) ?? []).length));
+    flood.forEach((w) => w.terminate());
   } finally {
-    strict.kill("SIGTERM");
+    strict.kill("SIGTERM"); onRailway.kill("SIGTERM");
+  }
+
+  // --- Malformed connections must not take the relay down (a fresh relay each) ---
+  const upgrade = (path) => `GET ${path} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: ${ORIGIN}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`;
+  const malformed = { path: [upgrade("//")], frame: [upgrade("/bridge"), Buffer.from([0xff, 0xff, 0, 0, 0, 0])], "oversized frame": [upgrade("/bridge"), Buffer.from([0x81, 0xff, 0, 0, 0, 0, 0x7f, 0, 0, 0, 1, 2, 3, 4])] };
+  let extraPort = PORT + 5;
+  for (const [what, parts] of Object.entries(malformed)) {
+    const port = extraPort++;
+    const victim = startRelay({}, port);
+    await sleep(1000);
+    const s = net.connect(port, "127.0.0.1");
+    s.on("error", () => {});
+    for (const p of parts) { s.write(p); await sleep(200); }
+    await sleep(200);
+    s.destroy();
+    ok(`a malformed ${what} doesn't crash the relay`, victim.exitCode === null, `exit ${victim.exitCode}`);
+    victim.kill("SIGTERM");
   }
 
   // --- Fix 08: token in the hello message ---------------------------------------
@@ -171,10 +215,9 @@ try {
   h = await helloTry(null, { wait: 7000 });
   ok("no hello within 5 s: closed", h.code === 1008 && h.reason === "no hello", JSON.stringify(h));
   h = await helloTry({ ...base }, { query: `?token=${BRIDGE_TOKEN}` });
-  ok("old bridges (token in URL) still connect", h.got.some((m) => m.type === "welcome"), JSON.stringify(h));
+  ok("the right token in the URL is refused", h.code === 403 && !h.got.length, JSON.stringify(h));
   h = await helloTry({ ...base, token: BRIDGE_TOKEN }, { query: "?token=wrong" });
-  ok("a wrong token in the URL is refused before upgrading", h.code === 403, JSON.stringify(h));
-  ok("relay log marks legacy connections", relay.logs.includes('"legacyToken":true') && relay.logs.includes('"legacyToken":false'));
+  ok("any token in the URL is refused, whatever the hello says", h.code === 403, JSON.stringify(h));
   ok("bridge token never appears in the log", !relay.logs.includes(BRIDGE_TOKEN));
 
   // --- Fix 07: ALLOWED_ORIGINS is required --------------------------------------
@@ -185,7 +228,7 @@ try {
   await sleep(1200);
   try {
     const st = await new Promise((res) => {
-      const w = new WebSocket(`ws://127.0.0.1:${PORT + 3}/bridge?token=${BRIDGE_TOKEN}`, { origin: ORIGIN });
+      const w = new WebSocket(`ws://127.0.0.1:${PORT + 3}/bridge`, { origin: ORIGIN });
       w.on("open", () => { w.close(); res("open"); });
       w.on("unexpected-response", (_q, resp) => res(resp.statusCode));
       w.on("error", () => res("error"));

@@ -6,6 +6,31 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.7.0] - 2026-12-22
+
+Security hardening, part 5: the relay (now version 5) and the bridge.
+
+### Changed
+- The bridge token never goes into a web address by itself. The relay refuses any connection with
+  `?token=`, and the page no longer falls back to it after a failed connection. For someone's relay
+  from before Dec 15, 2026, the agent panel offers a **Connect the old way** button with a warning.
+  Tabs left open from before Dec 15 need a reload.
+- Failed logins can no longer lock anyone out: a correct token always works. Failures are counted by
+  an address the caller can't forge (Railway's `X-Real-IP`; set `TRUST_X_REAL_IP=1` behind another
+  proxy that sets it). When too many connections are waiting to log in, an old one is dropped instead
+  of the new one being refused.
+- The denylist looks inside batches, menus, macros, scripts and CADCraft's command line, and covers
+  every command found in the apps that quits, closes, reverts or loses work for good. Deletes that
+  can be undone stay allowed.
+- `send_file` only uploads to sites listed in the new `SEND_ALLOW_HOSTS` variable (none by default)
+  and no longer follows redirects. The shared shelf works as before.
+- `send_file` and `put_file` refuse addresses written with a trailing dot (`https://nas.local./`) and
+  public names that point to a private address.
+- MCP SDK 1.32.3 and ws 8.23.3.
+
+### Fixed
+- A malformed connection could stop the relay, without any token.
+
 ## [0.6.0] - 2026-12-19
 
 Link preview and a PDF of the guide.

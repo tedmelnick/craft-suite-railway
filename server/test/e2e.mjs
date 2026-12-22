@@ -65,16 +65,16 @@ try {
   ok("list_sessions with no tabs gives guidance", r.json?.result?.content?.[0]?.text?.includes("No tabs connected"), r.text.slice(0, 120));
 
   // 4. bridge auth
-  const wsBadOrigin = new WebSocket(`${BASE.replace("http", "ws")}/bridge?token=${BRIDGE_TOKEN}`, { origin: "https://evil.example" });
+  const wsBadOrigin = new WebSocket(`${BASE.replace("http", "ws")}/bridge`, { origin: "https://evil.example" });
   await new Promise((res) => { wsBadOrigin.on("error", () => res()); wsBadOrigin.on("open", () => { ok("wrong origin connected — SHOULD NOT", false); res(); }); setTimeout(res, 2000); });
   ok("wrong origin rejected", wsBadOrigin.readyState >= WebSocket.CLOSING);
 
-  const wsBadToken = new WebSocket(`${BASE.replace("http", "ws")}/bridge?token=nope`, { origin: ORIGIN });
-  await new Promise((res) => { wsBadToken.on("error", () => res()); wsBadToken.on("open", () => { ok("wrong token connected — SHOULD NOT", false); res(); }); setTimeout(res, 2000); });
-  ok("wrong bridge token rejected", wsBadToken.readyState >= WebSocket.CLOSING);
+  const wsBadToken = new WebSocket(`${BASE.replace("http", "ws")}/bridge?token=${BRIDGE_TOKEN}`, { origin: ORIGIN });
+  await new Promise((res) => { wsBadToken.on("error", () => res()); wsBadToken.on("open", () => { ok("token in the URL connected — SHOULD NOT", false); res(); }); setTimeout(res, 2000); });
+  ok("token in the URL rejected, even the right one", wsBadToken.readyState >= WebSocket.CLOSING);
 
   // 5. full chain with a fake tab
-  const ws = new WebSocket(`${BASE.replace("http", "ws")}/bridge?token=${BRIDGE_TOKEN}`, { origin: ORIGIN });
+  const ws = new WebSocket(`${BASE.replace("http", "ws")}/bridge`, { origin: ORIGIN });
   const requests = [];
   let welcome = null;
   ws.on("message", (raw) => {
@@ -83,7 +83,7 @@ try {
     if (m.type === "request") requests.push(m);
   });
   await new Promise((res, rej) => { ws.on("open", res); ws.on("error", rej); setTimeout(() => rej(new Error("ws open timeout")), 3000); });
-  ws.send(JSON.stringify({ type: "hello", app: "lightcraft", version: "v0.4.0", tabId: "test-tab" }));
+  ws.send(JSON.stringify({ type: "hello", app: "lightcraft", version: "v0.4.0", tabId: "test-tab", token: BRIDGE_TOKEN }));
   await new Promise((res) => { if (welcome) res(); else setTimeout(res, 1500); });
   ok("tab hello -> welcome with session", !!welcome?.sessionId, JSON.stringify(welcome));
 

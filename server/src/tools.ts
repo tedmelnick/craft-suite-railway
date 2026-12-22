@@ -3,7 +3,7 @@ import { z } from "zod";
 import crypto from "node:crypto";
 import type { TabRegistry } from "./registry.js";
 import type { Denylist } from "./denylist.js";
-import { checkTransferUrl } from "./urlpolicy.js";
+import { checkResolved, checkTransferUrl, sendAllowed } from "./urlpolicy.js";
 
 const IMAGE_MAX_BYTES = 1_000_000; // PRD: cap previews at 1 MB
 const FILE_MAX_BYTES = 512 * 1024; // default cap for base64 file payloads
@@ -28,7 +28,7 @@ function safeJson(value: unknown): string {
   return s;
 }
 
-export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev: string, fields: Record<string, unknown>) => void, urlAllowHosts: string[] = []): McpServer {
+export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev: string, fields: Record<string, unknown>) => void, urlAllowHosts: string[] = [], sendAllowHosts: string[] = []): McpServer {
   const server = new McpServer({ name: "craft-relay", version: "0.1.0" });
 
   server.registerTool(
@@ -65,7 +65,7 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
     "run_command",
     {
       title: "Run one command in an app",
-      description: "Run a single app command with JSON params and return its result. Destructive commands are denied by the relay's denylist; the page's read-only mode applies too.",
+      description: "Run a single app command with JSON params and return its result. Commands that quit, close, revert or permanently lose work are denied, also inside batches, menus and scripts; the page's read-only mode applies too.",
       inputSchema: {
         command: z.string().describe("Command id, e.g. develop.set (LightCraft) or comp.layer.add (EffectCraft)"),
         params: z.record(z.string(), z.unknown()).optional().describe("Command params as a JSON object"),
@@ -73,9 +73,12 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
       },
     },
     async ({ command, params, session }) => {
-      const denied = denylist.check(command ?? "");
-      if (denied) return errResult(`command "${command}" is on the denylist (${denied}); destructive commands are blocked by this relay`);
+      const refuse = (hit: string) => errResult(`command "${command}" is on the denylist (${hit}); commands that quit, close, revert or permanently lose work are blocked by this relay. The user can do it in the app.`);
+      let denied = denylist.checkCall(command ?? "", params);
+      if (denied) return refuse(denied);
       const tab = registry.resolveTarget(session);
+      denied = denylist.checkCall(command ?? "", params, tab.app);
+      if (denied) return refuse(denied);
       try {
         const result = await registry.call(tab.sessionId, "run_command", { command, params: params ?? {} });
         log("tool", { tool: "run_command", command, app: tab.app, tab: tab.sessionId, ok: true });
@@ -133,11 +136,18 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
       },
     },
     async ({ commands, session }) => {
-      for (const c of commands) {
-        const denied = denylist.check(c.command);
-        if (denied) return errResult(`command "${c.command}" is on the denylist (${denied}); batch rejected without running`);
-      }
+      const refused = (app?: string) => {
+        for (const c of commands) {
+          const denied = denylist.checkCall(c.command, c.params, app);
+          if (denied) return errResult(`command "${c.command}" is on the denylist (${denied}); batch rejected without running`);
+        }
+        return null;
+      };
+      const early = refused();
+      if (early) return early;
       const tab = registry.resolveTarget(session);
+      const late = refused(tab.app);
+      if (late) return late;
       const t0 = Date.now();
       try {
         const result = await registry.call(tab.sessionId, "run_batch", { commands });
@@ -188,7 +198,7 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
       if (!ok) return errResult(result.error);
       const bytes = Math.floor((result.base64.length * 3) / 4);
       if (bytes > cap) {
-        return errResult(`${path} is ${bytes} bytes (cap ${cap}). Use send_file to upload it to a URL you control instead of inlining it.`);
+        return errResult(`${path} is ${bytes} bytes (cap ${cap}). Use send_file (the shared shelf, or a site in SEND_ALLOW_HOSTS) instead of inlining it.`);
       }
       const buf = Buffer.from(result.base64, "base64");
       const sha256 = crypto.createHash("sha256").update(buf).digest("hex").slice(0, 16);
@@ -205,7 +215,7 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
     "send_file",
     {
       title: "Upload a file from the app to a URL",
-      description: "Upload a file from the app's in-browser file table to an https URL you supply (presigned PUT, upload endpoint; local and private-network addresses are refused unless the relay lists them in URL_ALLOW_HOSTS). Best for large media: bytes never enter the conversation. To hand a file to ANOTHER Craft app tab, use url https://shelf/<name> (or just https://shelf/ to keep the file name): it goes on the suite's shared shelf in the browser, then put_file with that url in the other tab. Blocked by the page's read-only mode.",
+      description: "Upload a file from the app's in-browser file table to an https URL (presigned PUT, upload endpoint). Only sites the relay's owner has listed in SEND_ALLOW_HOSTS are accepted; none are by default. Best for large media: bytes never enter the conversation. To hand a file to ANOTHER Craft app tab, use url https://shelf/<name> (or just https://shelf/ to keep the file name): it goes on the suite's shared shelf in the browser, then put_file with that url in the other tab. Blocked by the page's read-only mode.",
       inputSchema: {
         path: z.string().describe("Path from list_files"),
         url: z.string().describe("https URL to upload to, or https://shelf/<name> to share with other app tabs"),
@@ -217,6 +227,13 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
       const check = checkTransferUrl(url, urlAllowHosts);
       if (!check.ok) return errResult(check.error);
       const parsed = check.url;
+      if (!check.shelf && !check.allowListed) {
+        if (!sendAllowed(parsed, sendAllowHosts)) {
+          return errResult(`uploads to "${parsed.host}" are not allowed by this relay. Its owner can add that host to the SEND_ALLOW_HOSTS variable; https://shelf/<name> always works for passing files between app tabs`);
+        }
+        const problem = await checkResolved(parsed);
+        if (problem) return errResult(problem);
+      }
       const tab = registry.resolveTarget(session);
       try {
         const result = (await registry.call(tab.sessionId, "send_file", { path, url, method: method ?? "PUT", allowListed: check.allowListed })) as
@@ -257,6 +274,10 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
         const check = checkTransferUrl(url, urlAllowHosts);
         if (!check.ok) return errResult(check.error);
         allowListed = check.allowListed;
+        if (!check.shelf && !check.allowListed) {
+          const problem = await checkResolved(check.url);
+          if (problem) return errResult(problem);
+        }
       }
       const tab = registry.resolveTarget(session);
       try {

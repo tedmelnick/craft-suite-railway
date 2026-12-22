@@ -9,9 +9,14 @@
  *  Hosts listed in URL_ALLOW_HOSTS (e.g. "localhost:8765,nas.lan") are let
  *  through as-is, http included, for a deliberate local receiver.
  *
- *  Limit: a public name that resolves to a private address is not caught here
- *  (the relay never resolves it); Chrome's Private Network Access rules are the
- *  next layer for that case. */
+ *  checkTransferUrl looks at the address as written; checkResolved then looks
+ *  the name up and refuses it if any answer is a private address. send_file is
+ *  narrower still: only hosts in SEND_ALLOW_HOSTS (sendAllowed).
+ *
+ *  Limit: the page looks the name up again when it connects, so a name whose
+ *  owner changes the answer in between can still slip past checkResolved; the
+ *  browser's own private-network rules are the next layer. */
+import dns from "node:dns/promises";
 
 const LOCAL_SUFFIXES = [".localhost", ".local", ".lan", ".internal", ".intranet", ".home", ".home.arpa", ".corp", ".private"];
 
@@ -29,11 +34,13 @@ function ipv4Private(host: string): boolean {
 }
 
 function ipv6Private(host: string): boolean {
-  if (!host.startsWith("[")) return false;
-  const h = host.slice(1, -1).toLowerCase();
+  if (!host.includes(":")) return false;
+  const h = host.replace(/^\[|\]$/g, "").toLowerCase();
   if (h === "::" || h === "::1") return true;
   if (/^f[cd][0-9a-f]{2}:/.test(h)) return true;       // unique local fc00::/7
   if (/^fe[89ab][0-9a-f]:/.test(h)) return true;       // link-local fe80::/10
+  if (/^ff[0-9a-f]{2}:/.test(h)) return true;          // multicast
+  if (/^64:ff9b:/.test(h)) return true;                // NAT64: an IPv4 address in disguise
   const mapped = h.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
   if (mapped) return ipv4Private(mapped[1]);
   const mappedHex = h.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
@@ -53,8 +60,10 @@ export type UrlCheck = { ok: true; url: URL; allowListed: boolean; shelf: boolea
 export function checkTransferUrl(raw: string, allowHosts: string[] = []): UrlCheck {
   let url: URL;
   try { url = new URL(raw); } catch { return { ok: false, error: "url is not a valid absolute URL" }; }
-  const host = url.hostname.toLowerCase();
-  if (url.protocol === "https:" && host === "shelf") return { ok: true, url, allowListed: false, shelf: true };
+  // "nas.local." is the same name as "nas.local": the dot must not hide it.
+  const written = url.hostname.toLowerCase();
+  const host = written.replace(/\.+$/, "");
+  if (url.protocol === "https:" && written === "shelf") return { ok: true, url, allowListed: false, shelf: true };
   if (allowHosts.includes(url.host.toLowerCase()) || allowHosts.includes(host)) {
     if (url.protocol !== "https:" && url.protocol !== "http:") return { ok: false, error: "only http(s) urls are allowed" };
     return { ok: true, url, allowListed: true, shelf: false };
@@ -65,4 +74,33 @@ export function checkTransferUrl(raw: string, allowHosts: string[] = []): UrlChe
     return { ok: false, error: `"${host}" is a local or private-network address; refused (add it to URL_ALLOW_HOSTS to allow it on purpose)` };
   }
   return { ok: true, url, allowListed: false, shelf: false };
+}
+
+/** May send_file upload here? Exact host, "*.example.com" for subdomains, or "*". */
+export function sendAllowed(url: URL, sendHosts: string[]): boolean {
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
+  const withPort = url.port ? `${host}:${url.port}` : host;
+  return sendHosts.some((h) => h === "*" || h === withPort || (h.startsWith("*.") && !url.port && host.endsWith(h.slice(1))));
+}
+
+export type Lookup = (host: string) => Promise<string[]>;
+const systemLookup: Lookup = async (host) => (await dns.lookup(host, { all: true })).map((a) => a.address);
+
+/** Look a public name up and refuse it if any answer is a private address, or
+ *  if it can't be looked up at all. Returns a problem or null. */
+export async function checkResolved(url: URL, lookup: Lookup = systemLookup, timeoutMs = 4_000): Promise<string | null> {
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
+  if (host.startsWith("[") || /^[\d.]+$/.test(host)) return null; // already an address, checked as written
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), timeoutMs); });
+    const found = await Promise.race([lookup(host), late]);
+    if (found.length === 0) return `"${host}" could not be looked up; refused`;
+    if (found.some((a) => ipv4Private(a) || ipv6Private(a))) return `"${host}" points to a private-network address; refused (add it to URL_ALLOW_HOSTS to allow it on purpose)`;
+    return null;
+  } catch {
+    return `"${host}" could not be looked up; refused`;
+  } finally {
+    clearTimeout(timer);
+  }
 }

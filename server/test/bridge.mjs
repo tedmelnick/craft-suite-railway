@@ -1,0 +1,116 @@
+/* The page side of the connection (bridge/loader.js), run with a small fake
+ * page: the bridge token must never go into a URL unless the user clicks
+ * "Connect the old way", and the choice must not outlive its use. */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+
+let passed = 0, failed = 0;
+function ok(name, cond, extra = "") {
+  if (cond) { passed++; console.log(`  ✓ ${name}`); }
+  else { failed++; console.log(`  ✗ ${name} ${extra}`); }
+}
+const read = (p) => readFileSync(fileURLToPath(new URL(`../../bridge/${p}`, import.meta.url)), "utf8");
+const loader = read("loader.js"), adapters = read("adapters.js");
+const TOKEN = "secret-bridge-token-123";
+const tick = (ms = 15) => new Promise((r) => setTimeout(r, ms));
+
+class El {
+  constructor(tag) { this.tagName = tag; this.children = []; this.style = {}; this.attrs = {}; this.on = {}; this.value = ""; this._text = ""; this.classList = { toggle() {} }; }
+  set textContent(t) { this._text = String(t); this.children = []; }
+  get textContent() { return this._text + this.children.map((c) => c.textContent).join(""); }
+  get firstChild() { return this.children[0]; }
+  setAttribute(k, v) { this.attrs[k] = v; if (k === "value") this.value = v; }
+  hasAttribute(k) { return k in this.attrs; }
+  addEventListener(k, f) { this.on[k] = f; }
+  appendChild(c) { this.children.push(c); return c; }
+  attachShadow() { return this.appendChild(new El("shadow")); }
+  remove() {}
+  find(f) { if (f(this)) return this; for (const c of this.children) { const r = c.find?.(f); if (r) return r; } return null; }
+}
+function store(init = {}) { const m = new Map(Object.entries(init)); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; }
+
+/** A page with one LightCraft tab. relay(url) says how the relay answers:
+ *  "refuse" (closed before opening) or a relayVersion to welcome with. */
+async function openPage(relay, { local = {}, session = {} } = {}) {
+  const urls = [], sockets = [];
+  class WS {
+    constructor(url) {
+      this.url = url; this.readyState = 0; this.sent = []; urls.push(url); sockets.push(this);
+      const a = relay(url);
+      setTimeout(() => {
+        if (a === "refuse") { this.readyState = 3; this.onclose?.({ code: 1006, reason: "" }); return; }
+        this.readyState = 1; this.onopen?.();
+        this.onmessage?.({ data: JSON.stringify({ type: "welcome", sessionId: "s1", ...(a >= 2 ? { relayVersion: a } : {}) }) });
+      }, 1);
+    }
+    send(x) { this.sent.push(JSON.parse(x)); }
+    close() { this.readyState = 3; setTimeout(() => this.onclose?.({ code: 1000, reason: "" }), 0); }
+  }
+  const body = new El("body");
+  const document = { body, hidden: false, createElement: (t) => new El(t), createTextNode: (t) => { const e = new El("#text"); e._text = t; return e; }, addEventListener() {}, querySelector: () => null, getElementById: () => null };
+  const location = { pathname: "/lightcraft/", search: "", hash: "", origin: "https://suite.example", host: "suite.example" };
+  const window = { addEventListener() {}, lightcraft: { command: async () => "{}" }, CRAFT_RELAY: { url: "/relay" } };
+  const localStorage = store(local), sessionStorage = store(session);
+  // Reconnects normally wait a second or more; shorten long waits so several fit in a test.
+  const quick = (f, ms) => setTimeout(f, ms >= 1000 ? 5 : ms);
+  vm.runInNewContext(adapters + "\n" + loader, { window, document, location, localStorage, sessionStorage, WebSocket: WS, setTimeout: quick, clearTimeout, setInterval: () => 0, clearInterval() {},
+    fetch: async () => ({ json: async () => ({ lightcraft: "v0.22.0" }) }), console: { log() {} }, performance, URL, URLSearchParams, atob, btoa, TextEncoder, Blob, HTMLAnchorElement: class {},
+    indexedDB: { open: () => ({}) }, BroadcastChannel: class { postMessage() {} }, encodeURIComponent, decodeURIComponent });
+  await tick();
+  const btn = (t) => body.find((e) => e.tagName === "button" && e._text === t);
+  const connect = async (url, wait = 60) => {
+    body.find((e) => e.attrs?.type === "text").value = url;
+    body.find((e) => e.attrs?.type === "password").value = TOKEN;
+    btn("Connect agent").on.click();
+    await tick(wait);
+  };
+  return { urls, sockets, btn, connect, body, localStorage, sessionStorage, leaked: () => urls.filter((u) => u.includes("token")).length };
+}
+const oldRelay = (u) => (u.includes("?token=") ? 3 : "refuse");   // before Dec 15, 2026: token in the URL only
+const THEIRS = "https://their-relay.example";
+
+let p = await openPage(() => "refuse");
+await p.connect("/relay");
+ok("own relay down: keeps retrying", p.urls.length >= 3, String(p.urls.length));
+ok("own relay down: the token never goes into a URL", p.leaked() === 0, p.urls.join(" "));
+ok("own relay down: the old way isn't offered", !p.btn("Connect the old way"));
+await p.connect("https://suite.example/relay");
+ok("own relay written out in full: same", p.leaked() === 0 && !p.btn("Connect the old way"));
+
+p = await openPage(() => 5);
+await p.connect(THEIRS);
+ok("current relay: connects with the token in the first message", p.leaked() === 0 && p.sockets[0].sent[0]?.token === TOKEN, JSON.stringify(p.sockets[0].sent));
+let up = false, q = await openPage(() => (up ? 5 : "refuse"), { local: { craftRelayNewWay: p.localStorage.getItem("craftRelayNewWay") ?? "[]" } });
+await q.connect(THEIRS);
+ok("a relay that took the new way before: down now, no leak and no offer", q.leaked() === 0 && !q.btn("Connect the old way"), q.urls.join(" "));
+up = true; await tick(40);
+ok("... and it reconnects by itself when it's back", q.sockets.at(-1).sent[0]?.token === TOKEN);
+
+p = await openPage(oldRelay);
+await p.connect(THEIRS);
+ok("older relay: nothing leaks by itself", p.leaked() === 0, p.urls.join(" "));
+ok("older relay: the old way is offered, with a warning", !!p.btn("Connect the old way") && /logs may keep it/.test(p.body.textContent));
+p.btn("Connect the old way")?.on.click(); await tick(40);
+ok("older relay: one click connects", p.leaked() === 1 && /agent connected/.test(p.body.textContent), p.urls.join(" "));
+ok("... without sending the token twice", p.sockets.at(-1).sent[0]?.token === undefined);
+ok("... and the offer goes away", !p.btn("Connect the old way"));
+
+// The relay is updated while the tab is open: it now refuses tokens in URLs.
+let updated = false;
+p = await openPage((u) => (updated ? (u.includes("token") ? "refuse" : 5) : oldRelay(u)));
+await p.connect(THEIRS); p.btn("Connect the old way")?.on.click(); await tick(40);
+updated = true; const before = p.leaked();
+p.sockets.at(-1).readyState = 3; p.sockets.at(-1).onclose({ code: 1006, reason: "" }); await tick(60);
+ok("after the relay is updated: at most one more old-way try, then the new way", p.leaked() - before <= 1 && p.sockets.at(-1).sent[0]?.token === TOKEN, p.urls.join(" "));
+
+// Uploads must not follow a redirect to somewhere that wasn't approved.
+let init = null; const w2 = {};
+vm.runInNewContext(adapters, { window: w2, location: { pathname: "/", search: "" }, document: { addEventListener() {} }, console, atob, TextEncoder, URLSearchParams, fetch: async (_u, i) => { init = i; return { ok: true, status: 200 }; } });
+w2.photocraft = { readFile: async () => new Uint8Array([1]) };
+vm.runInNewContext("0", {});
+await w2.CraftRelayAdapters.photocraft.sendFile("/a.png", "https://up.example/x", "PUT");
+ok("send_file doesn't follow redirects", init?.redirect === "error", JSON.stringify(init));
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

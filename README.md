@@ -125,6 +125,8 @@ site, whose relay belongs to its owner):
    commas). The relay won't start without it, and only those sites can open bridge
    connections. Optional: `URL_ALLOW_HOSTS` (e.g. `localhost:8765`) lets `send_file` /
    `put_file` use a local or plain-http receiver, which is otherwise refused.
+   `SEND_ALLOW_HOSTS` (e.g. `uploads.example.com,*.example.org`) lists the public https
+   sites `send_file` may upload to; with none listed, it only uses the shared shelf.
 4. **Settings → Networking → Generate Domain.**
 5. In Claude: **Settings → Connectors → Add custom connector**, URL
    `https://<your-relay-domain>/mcp`, header `Authorization: Bearer <MCP_TOKEN>`.
@@ -133,13 +135,15 @@ site, whose relay belongs to its owner):
 
 The guide's "Using Claude" section walks through the same steps for visitors. Keep both
 tokens private: anyone with `MCP_TOKEN` can drive tabs connected to your relay, and
-anyone with `BRIDGE_TOKEN` can connect tabs to it. When this repo's relay changes, the
+anyone with `BRIDGE_TOKEN` can connect tabs to it. A relay last updated before Dec 15, 2026
+only takes the token in the web address, where hosting logs may keep it: the panel then offers
+**Connect the old way** instead of doing it by itself. When this repo's relay changes, the
 agent panel shows a notice; update your fork with GitHub's **Sync fork** button.
 
 **Tools:** `list_sessions`, `list_commands`, `run_command`, `run_batch` (up to 20),
 `inspect`, `get_image` (previews up to 1 MB), `list_files`, `get_file` (small files),
-`send_file` (upload a file from the app to a URL you give, so large media never enters
-the conversation) and `put_file` (import into the app from base64 or a URL the page
+`send_file` (upload a file from the app to a site listed in `SEND_ALLOW_HOSTS`, so large
+media never enters the conversation) and `put_file` (import into the app from base64 or a URL the page
 fetches). Each app's adapter is in `bridge/adapters.js`.
 
 **Moving files between apps (the shelf).** Every app is served from the same address,
@@ -152,7 +156,9 @@ conversation.
 the tab visible; in a hidden tab, commands wait until the relay's 20-second timeout.
 
 **Safety:** token-protected MCP; origin-checked, token-gated bridge connections; a
-denylist of destructive commands; a read-only switch and Disconnect in the page; 10
+denylist of commands that quit, close, revert or lose work for good, also when they are inside
+a batch, menu, macro or script (deletes you can undo are allowed; raw clicks and key presses
+can't be checked, so use read-only mode to block those); a read-only switch and Disconnect in the page; 10
 calls a second, 20-second timeout, at most 20 tabs (MAX_TABS); no parameters or images in relay
 logs. While connected, Claude can act only in that tab, and the page shows that it is
 connected.

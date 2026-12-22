@@ -4,8 +4,9 @@
  * Both must refuse the same local/private/plain-http addresses. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { checkTransferUrl, parseAllowHosts } from "../dist/urlpolicy.js";
+import * as policy from "../dist/urlpolicy.js";
 
+const { checkTransferUrl, parseAllowHosts, checkResolved, sendAllowed } = policy;
 let passed = 0, failed = 0;
 function ok(name, cond, extra = "") {
   if (cond) { passed++; console.log(`  ✓ ${name}`); }
@@ -35,6 +36,9 @@ const refused = [
   "https://nas.lan/x",
   "https://printer/x",                   // single-label name
   "https://user:pw@example.com/x",
+  "https://localhost./x",                // a trailing dot is the same name
+  "https://nas.local./x",
+  "https://printer./x",
 ];
 for (const u of refused) {
   const relay = checkTransferUrl(u);
@@ -70,6 +74,25 @@ r = checkTransferUrl("https://nas.lan/share", hosts);
 ok("allow-listed host name passes", r.ok && r.allowListed);
 r = checkTransferUrl("file:///etc/passwd", ["localhost"]);
 ok("allow-list never allows non-http schemes", !r.ok);
+
+// send_file: only listed sites, nothing by default.
+const may = (u, csv) => sendAllowed?.(new URL(u), parseAllowHosts(csv));
+ok("send_file: nothing is allowed by default", may("https://example.com/x", "") === false);
+ok("send_file: a listed host is allowed", may("https://up.example.com/x", "up.example.com") === true);
+ok("send_file: a listed host doesn't allow its neighbours", may("https://evil-example.com/x", "example.com, *.example.com") === false && may("https://a.example.com/x", "example.com") === false);
+ok("send_file: *.example.com covers subdomains", may("https://a.b.example.com/x", "*.example.com") === true);
+ok("send_file: another port must be listed", may("https://example.com:8443/x", "example.com") === false && may("https://example.com:8443/x", "example.com:8443") === true);
+ok("send_file: * allows any public host", may("https://example.com/x", "*") === true);
+
+// Public names that point at private addresses (the lookup is faked here).
+const resolved = (addrs, ms) => checkResolved?.(new URL("https://files.example.com/x"), async () => { if (addrs instanceof Error) throw addrs; if (ms) await new Promise((res) => setTimeout(res, ms)); return addrs; }, 100);
+ok("a name with public addresses passes", (await resolved(["93.184.216.34", "2606:2800:220:1::1"])) === null);
+for (const a of ["192.168.1.10", "127.0.0.1", "100.100.1.1", "::1", "fd00::5", "fe80::1", "::ffff:10.0.0.1", "64:ff9b::a00:1"]) {
+  const p = await resolved(["93.184.216.34", a]);
+  ok(`a name that also points to ${a} is refused`, typeof p === "string", String(p));
+}
+ok("a name that can't be looked up is refused", typeof (await resolved(new Error("ENOTFOUND"))) === "string");
+ok("a lookup that hangs is refused", typeof (await resolved(["93.184.216.34"], 400)) === "string");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

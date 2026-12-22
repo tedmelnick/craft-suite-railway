@@ -1,8 +1,9 @@
-/** Sliding-window counters keyed by client (IP) for failed logins and bridge
- *  connection attempts. A client that goes over the limit is refused with 429
- *  BEFORE its token is checked, so guessing and flooding are cut off while
- *  everyone else keeps working. Memory stays bounded: old entries are pruned
- *  and the map never grows past maxKeys. */
+/** Counts failed logins and failed bridge connections per client in a sliding
+ *  window. It never decides about a correct token: callers check the token
+ *  FIRST and only consult this for failures, so nobody can use up someone
+ *  else's allowance and lock them out (visitors who come through the same proxy
+ *  share an address). Memory stays bounded: old entries are pruned and the map
+ *  never grows past maxKeys. */
 export class WindowLimiter {
   private hits = new Map<string, number[]>();
 
@@ -18,17 +19,14 @@ export class WindowLimiter {
     return list;
   }
 
-  /** True when the key has used up its allowance in the current window. */
-  blocked(key: string, now = Date.now()): boolean {
-    return this.recent(key, now).length >= this.limit;
-  }
-
-  /** Count one event for the key. */
-  record(key: string, now = Date.now()): void {
+  /** Count one failure. Returns true when the key was already over its limit. */
+  fail(key: string, now = Date.now()): boolean {
     const list = this.recent(key, now);
+    if (list.length >= this.limit) return true;
     list.push(now);
     this.hits.set(key, list);
     if (this.hits.size > this.maxKeys) this.prune(now);
+    return false;
   }
 
   /** Drop expired entries; if still too many keys, drop the oldest. */
@@ -44,13 +42,42 @@ export class WindowLimiter {
   size(): number { return this.hits.size; }
 }
 
-/** The client's address for rate limiting. Behind Railway's proxy, nginx or the
- *  Cloudflare Worker the socket address is the proxy's, so the first
- *  X-Forwarded-For entry is used when present. A client can forge that header,
- *  which only lets it pick its own bucket; it can't lift the per-token limits. */
-export function clientKey(headers: Record<string, string | string[] | undefined>, remote?: string): string {
-  const raw = headers["cf-connecting-ip"] ?? headers["x-forwarded-for"];
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  const first = value?.split(",")[0]?.trim();
-  return (first || remote || "unknown").slice(0, 64);
+/** Sockets that are open but haven't proved they hold the bridge token yet.
+ *  When the pool is full the newcomer is let in and an old one is dropped: the
+ *  oldest socket of whichever client holds the most. A real tab sends its token
+ *  the moment it opens, so a flood pushes out its own sockets, not the tab. */
+export class PendingPool {
+  private items = new Set<{ key: string; drop: () => void }>();
+
+  constructor(private readonly max: number) {}
+
+  /** Returns a function that takes the socket out of the pool. */
+  add(key: string, drop: () => void): () => void {
+    if (this.items.size >= this.max) this.evict();
+    const item = { key, drop };
+    this.items.add(item);
+    return () => { this.items.delete(item); };
+  }
+
+  private evict(): void {
+    const counts = new Map<string, number>();
+    for (const i of this.items) counts.set(i.key, (counts.get(i.key) ?? 0) + 1);
+    const most = Math.max(...counts.values());
+    for (const i of this.items) {
+      if (counts.get(i.key) === most) { this.items.delete(i); i.drop(); return; }
+    }
+  }
+
+  size(): number { return this.items.size; }
+}
+
+/** The client's address for counting failures. Railway's public edge overwrites
+ *  X-Real-IP on every request, so a caller can't forge it there; anywhere else
+ *  it is just a header, so it is used only when trustRealIp is set. The other
+ *  forwarding headers (X-Forwarded-For, CF-Connecting-IP) are never used: anyone
+ *  who calls the relay directly can put what they like in them. */
+export function clientKey(headers: Record<string, string | string[] | undefined>, remote: string | undefined, trustRealIp: boolean): string {
+  const raw = trustRealIp ? headers["x-real-ip"] : undefined;
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  return (value || remote || "unknown").slice(0, 64);
 }

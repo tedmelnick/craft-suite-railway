@@ -5,7 +5,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { TabRegistry } from "./registry.js";
 import { Denylist } from "./denylist.js";
 import { buildServer } from "./tools.js";
-import { WindowLimiter, clientKey } from "./limits.js";
+import { PendingPool, WindowLimiter, clientKey } from "./limits.js";
 import { parseAllowHosts } from "./urlpolicy.js";
 
 // ---------- configuration ----------
@@ -14,7 +14,7 @@ const PORT = parseInt(process.env.PORT ?? "8080", 10);
 // site, so always current) compares it with the version it expects and tells the
 // user when their relay needs updating (bridge/loader.js, RELAY_LATEST / RELAY_REQUIRED).
 // Bump it whenever this server changes; relays before it existed send none (= 1).
-const RELAY_VERSION = 4;
+const RELAY_VERSION = 5;
 
 const MCP_TOKEN = process.env.MCP_TOKEN ?? "";
 const BRIDGE_TOKEN = process.env.BRIDGE_TOKEN ?? "";
@@ -28,12 +28,21 @@ const CALL_TIMEOUT_MS = parseInt(process.env.CALL_TIMEOUT_MS ?? "20000", 10);
 // Most browser tabs the relay will connect at once (env MAX_TABS, default 20).
 const MAX_TABS = Math.max(1, parseInt(process.env.MAX_TABS ?? "20", 10) || 20);
 const DENYLIST_EXTRA = process.env.DENYLIST ?? "";
-// Failed logins (/mcp) and failed bridge connections allowed per client per
-// minute before that client is refused with 429 for the rest of the minute.
 // Hosts send_file / put_file may use even though they are local or plain http
 // (comma-separated host or host:port), e.g. a local receiver. Empty by default.
 const URL_ALLOW_HOSTS = parseAllowHosts(process.env.URL_ALLOW_HOSTS ?? "");
+// Public https hosts send_file may upload to (comma-separated; "*.example.com"
+// covers its subdomains, "*" any public host). Empty by default: only the shared
+// shelf and URL_ALLOW_HOSTS work until the owner lists a site.
+const SEND_ALLOW_HOSTS = parseAllowHosts(process.env.SEND_ALLOW_HOSTS ?? "");
+// Failed logins (/mcp) and failed bridge connections counted per client per
+// minute; past that, further failures get 429 and aren't logged. A correct token
+// always works, whatever the count.
 const AUTH_FAIL_LIMIT = Math.max(1, parseInt(process.env.AUTH_FAIL_LIMIT ?? "20", 10) || 20);
+
+// On Railway the public edge sets X-Real-IP itself, so it can be believed there.
+// Behind another proxy that does the same, set TRUST_X_REAL_IP=1.
+const TRUST_REAL_IP = process.env.TRUST_X_REAL_IP === "1" || !!process.env.RAILWAY_PROJECT_ID;
 
 if (!MCP_TOKEN || MCP_TOKEN.length < 32) {
   console.error("MCP_TOKEN must be set to at least 32 random bytes (e.g. `openssl rand -base64 32`)");
@@ -101,13 +110,11 @@ function mcpAuth(req: express.Request): boolean {
 // The token is checked BEFORE the request body is read, so a caller without
 // the token can't make the relay buffer or parse a large body.
 function requireMcpAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
-  const key = clientKey(req.headers, req.socket.remoteAddress);
-  if (mcpFailures.blocked(key)) {
-    res.status(429).json({ jsonrpc: "2.0", error: { code: -32002, message: "too many failed logins; try again in a minute" }, id: null });
-    return;
-  }
   if (!mcpAuth(req)) {
-    mcpFailures.record(key);
+    if (mcpFailures.fail(clientKey(req.headers, req.socket.remoteAddress, TRUST_REAL_IP))) {
+      res.status(429).json({ jsonrpc: "2.0", error: { code: -32002, message: "too many failed logins; try again in a minute" }, id: null });
+      return;
+    }
     log("auth_rejected", { path: "/mcp" });
     res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "unauthorized: missing or wrong bearer token" }, id: null });
     return;
@@ -126,7 +133,7 @@ async function handleMcp(req: express.Request, res: express.Response) {
     return;
   }
   // Stateless Streamable HTTP: a fresh server+transport per request.
-  const server = buildServer(registry, denylist, log, URL_ALLOW_HOSTS);
+  const server = buildServer(registry, denylist, log, URL_ALLOW_HOSTS, SEND_ALLOW_HOSTS);
   try {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => { void transport.close(); void server.close(); });
@@ -168,14 +175,13 @@ const httpServer = app.listen(PORT, () => {
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
 
-// The bridge token arrives in the tab's first ("hello") message, not in the
-// URL, so it never shows up in proxy or edge logs. Old bridges that still put
-// it in the URL (?token=) are accepted for now and logged as legacy.
+// The bridge token arrives in the tab's first ("hello") message, never in the
+// URL, where proxy and edge logs could keep it. A connection with ?token= is
+// refused without looking at the token (relays before version 5 accepted it).
 const HELLO_TIMEOUT_MS = 5_000;
 // Sockets that are open but haven't sent a valid hello yet, capped so they
-// can't pile up.
-const MAX_PENDING_HELLOS = 50;
-let pendingHellos = 0;
+// can't pile up (see PendingPool for who is dropped when it is full).
+const pending = new PendingPool(50);
 
 function rejectUpgrade(socket: import("node:stream").Duplex, status: string) {
   socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
@@ -183,35 +189,36 @@ function rejectUpgrade(socket: import("node:stream").Duplex, status: string) {
 }
 
 httpServer.on("upgrade", (req, socket, head) => {
-  const url = new URL(req.url ?? "/", "http://localhost");
+  // Without these two, a reset connection or a path like "//" would be an
+  // uncaught error and take the whole relay down.
+  socket.on("error", () => { /* close follows */ });
+  let url: URL;
+  try { url = new URL(req.url ?? "/", "http://localhost"); } catch { socket.destroy(); return; }
   if (url.pathname !== "/bridge") {
     socket.destroy();
     return;
   }
-  const key = clientKey(req.headers, req.socket.remoteAddress);
-  if (bridgeFailures.blocked(key)) { rejectUpgrade(socket, "429 Too Many Requests"); return; }
+  const key = clientKey(req.headers, req.socket.remoteAddress, TRUST_REAL_IP);
   // Origin allowlist: a rogue page must not open a bridge socket.
   const origin = (req.headers.origin ?? "").toLowerCase().replace(/\/+$/, "");
-  const allowAll = ALLOWED_ORIGINS.includes("*");
-  const originOk = allowAll || (origin !== "" && ALLOWED_ORIGINS.includes(origin));
-  const urlToken = url.searchParams.get("token");
-  if (!originOk || (urlToken !== null && !tokensMatch(urlToken, BRIDGE_TOKEN))) {
-    bridgeFailures.record(key);
-    log("bridge_rejected", { origin: origin.slice(0, 120), reason: originOk ? "token" : "origin" });
-    rejectUpgrade(socket, "403 Forbidden");
+  const originOk = ALLOWED_ORIGINS.includes("*") || (origin !== "" && ALLOWED_ORIGINS.includes(origin));
+  /** Count a failure; log it unless this client is already over its limit. */
+  const failed = (reason: string): boolean => {
+    const over = bridgeFailures.fail(key);
+    if (!over) log("bridge_rejected", { origin: origin.slice(0, 120), reason });
+    return over;
+  };
+  if (!originOk || url.searchParams.has("token")) {
+    rejectUpgrade(socket, failed(originOk ? "token in url" : "origin") ? "429 Too Many Requests" : "403 Forbidden");
     return;
   }
-  const legacyToken = urlToken !== null; // already checked above
-  if (!legacyToken && pendingHellos >= MAX_PENDING_HELLOS) { rejectUpgrade(socket, "503 Service Unavailable"); return; }
 
   wss.handleUpgrade(req, socket, head, (ws) => {
-    if (!legacyToken) pendingHellos++;
-    let counted = !legacyToken;
-    const release = () => { if (counted) { counted = false; pendingHellos--; } };
+    ws.on("error", () => { /* bad frame or reset: close follows */ });
+    const release = pending.add(key, () => { clearTimeout(helloTimer); failed("dropped: too many waiting"); ws.terminate(); });
     const helloTimer = setTimeout(() => {
       release();
-      bridgeFailures.record(key);
-      log("bridge_rejected", { origin: origin.slice(0, 120), reason: "no hello" });
+      failed("no hello");
       ws.close(1008, "no hello");
     }, HELLO_TIMEOUT_MS);
     ws.once("close", () => { clearTimeout(helloTimer); release(); });
@@ -220,14 +227,14 @@ httpServer.on("upgrade", (req, socket, head) => {
       clearTimeout(helloTimer);
       release();
       let msg: any;
-      try { msg = JSON.parse(String(raw)); } catch { ws.close(1003, "bad json"); return; }
+      try { msg = JSON.parse(String(raw)); } catch { failed("bad json"); ws.close(1003, "bad json"); return; }
       if (msg?.type !== "hello" || typeof msg.app !== "string") {
+        failed("not a hello");
         ws.close(1003, "expected hello first");
         return;
       }
-      if (!legacyToken && !(typeof msg.token === "string" && msg.token.length > 0 && tokensMatch(msg.token, BRIDGE_TOKEN))) {
-        bridgeFailures.record(key);
-        log("bridge_rejected", { origin: origin.slice(0, 120), reason: "token" });
+      if (!(typeof msg.token === "string" && msg.token.length > 0 && tokensMatch(msg.token, BRIDGE_TOKEN))) {
+        failed("token");
         try { ws.send(JSON.stringify({ type: "error", message: "wrong bridge token" })); } catch { /* closing */ }
         ws.close(1008, "wrong bridge token");
         return;
@@ -240,7 +247,7 @@ httpServer.on("upgrade", (req, socket, head) => {
         ws.close(1013, "too many tabs");
         return;
       }
-      log("tab_connected", { session: sessionId, app: String(msg.app).slice(0, 40), version: String(msg.version ?? "?").slice(0, 40), tab: String(msg.tabId ?? "?").slice(0, 40), legacyToken });
+      log("tab_connected", { session: sessionId, app: String(msg.app).slice(0, 40), version: String(msg.version ?? "?").slice(0, 40), tab: String(msg.tabId ?? "?").slice(0, 40) });
       ws.send(JSON.stringify({ type: "welcome", sessionId, relayVersion: RELAY_VERSION }));
 
       ws.on("message", (raw) => {
