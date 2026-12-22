@@ -5,6 +5,10 @@ name = "craft-suite"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+# Every version ever uploaded has its own public preview address while this is on,
+# so old versions without today's fixes would stay reachable. Off closes them all;
+# rolling back to an old version in the dashboard still works.
+preview_urls = false
 
 # Filled by cloudflare/split_assets.py during the publish workflow. Requests that
 # match a file here never run the Worker; everything else falls through to it.

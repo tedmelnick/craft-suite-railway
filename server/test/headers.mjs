@@ -1,8 +1,10 @@
 /* The site's security headers live in three places (nginx on Railway, the
  * Cloudflare Worker, and the Cloudflare static-asset _headers file written by
  * split_assets.py). This checks they are all present and identical, that the
- * apps' CSP is still report-only while the main page and guide enforce theirs,
- * and that the main page has no inline script. */
+ * main page and guide enforce their CSP everywhere, that the app pages enforce
+ * theirs on Cloudflare (Railway only redirects those, so it stays report-only
+ * there), and that the main page has no inline script. worker.mjs runs the
+ * Cloudflare code itself. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -44,7 +46,7 @@ ok("nginx: server_tokens off", /server_tokens off;/.test(nginx));
 ok("nginx: the main page and guide have their own block with an enforced CSP", portalSeen && !!portalCsp, String(portalCsp));
 ok("nginx: that block comes before the index.html and directory-root blocks (regex order decides)",
   nginx.indexOf(PORTAL_LOCATION) > -1 && nginx.indexOf(PORTAL_LOCATION) < nginx.indexOf("location ~ (^|/)index\\.html$") && nginx.indexOf(PORTAL_LOCATION) < nginx.indexOf("location ~ /$"));
-ok("nginx: no app location has an enforced CSP (apps stay report-only)", enforcedElsewhere.length === 0, enforcedElsewhere.join(", "));
+ok("nginx: no app location has an enforced CSP (they only redirect)", enforcedElsewhere.length === 0, enforcedElsewhere.join(", "));
 ok("main-page CSP allows no inline script and no outside hosts", !!portalCsp && /script-src 'self';/.test(portalCsp) && !/unsafe-eval|https:|\*/.test(portalCsp));
 // The regex must match exactly the four main-page paths and no app path.
 const portalRe = /^\/(guide\/)?(index\.html)?$/;
@@ -69,11 +71,16 @@ const splitCsp = [...split.match(/CSP_REPORT_ONLY = \(([\s\S]*?)\)\n/)[1].matchA
 ok("_headers: CSP matches nginx", splitCsp === values["Content-Security-Policy-Report-Only"], splitCsp);
 const splitPortal = [...split.match(/CSP_PORTAL = \(([\s\S]*?)\)\n/)[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).join("");
 ok("_headers: main-page CSP matches nginx's", splitPortal === portalCsp, splitPortal);
-ok("_headers: enforced CSP only on the main page and guide", /PORTAL_PATHS = \("\/", "\/index\.html", "\/guide\/\*"\)/.test(split));
+ok("_headers: the main page and guide have their own enforced CSP", /PORTAL_PATHS = \("\/", "\/index\.html", "\/guide\/\*"\)/.test(split));
 for (const h of ["X-Frame-Options", "Referrer-Policy", "Strict-Transport-Security"]) {
   const v = split.match(new RegExp(`"  ${h}: ([^\\\\"]+)\\\\n"`))?.[1];
   ok(`_headers: ${h} matches nginx`, v === values[h], v);
 }
+
+const splitApp = [...(split.match(/CSP_APP = \(([\s\S]*?)\)\n/)?.[1] ?? "").matchAll(/"([^"]*)"/g)].map((m) => m[1]).join("");
+ok("_headers: the apps' enforced CSP is the report-only one plus script hashes and a local relay",
+  splitApp.replace("{hashes}", "").replace(" http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*", "") === splitCsp && splitApp.includes("{hashes}"), splitApp);
+ok("_headers: the apps' enforced CSP allows no unlisted inline script and no eval", !!splitApp && !/script-src[^;]*('unsafe-inline'|'unsafe-eval')/.test(splitApp));
 
 // Main page: no inline script or inline event handlers (they would break once CSP is enforced).
 const portal = root("portal/index.html");

@@ -5,7 +5,7 @@
 # ${repo}-web-${VER}.zip per upstream packaging convention.
 # Base images are pinned to digests (the exact image, not just the tag);
 # Dependabot (.github/dependabot.yml) opens a pull request when a new one is out.
-FROM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc AS fetch
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS fetch
 
 ARG PHOTOCRAFT_VERSION=0.5.0-main4-nobrand
 ARG LIGHTCRAFT_VERSION=0.22.0
@@ -136,7 +136,7 @@ RUN find /site -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.html' \) \
       -exec sh -c 'gzip -9 -c "$1" > "$1.gz"' _ {} \;
 
 # ---- Stage 2: nginx serving the apps, portal, guide and bridge ----
-FROM nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 
 # Port nginx listens on, plus the relay proxy's upstream (host:port on
 # Railway private networking — the platform injects PORT=8080 into the relay

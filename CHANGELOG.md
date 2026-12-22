@@ -6,6 +6,27 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.8.0] - 2026-12-22
+
+Security hardening, part 6: the site itself. The relay is unchanged (still version 5).
+
+### Changed
+- Every app page now enforces its Content-Security-Policy (until now it only logged). A page runs the
+  site's own scripts and the exact inline scripts it was built with; anything else is blocked. The
+  list is worked out from each app when the site is published, so updating an app needs no edit, and
+  the publish stops if an app has something the policy would break. Relays on `localhost` still work.
+- App pages have one address each: odd spellings of it lead to the real page instead of a copy
+  without the policy.
+- Old versions of the Cloudflare site no longer have public preview addresses.
+- The Railway site runs nginx 1.31.11 (was 1.27, which no longer gets fixes) and builds on Alpine 3.25.
+
+### Fixed
+- After a wrong bridge token the page tried again about once a second, forever. It now stops, forgets
+  the token and asks for the right one, with a dot on the ⦿ button.
+- When the relay turns a tab away for another reason, the page waits longer between tries.
+- `/healthz`, `/relay/`, redirects and "method not allowed" answers on Cloudflare were missing the
+  security headers.
+
 ## [0.7.0] - 2026-12-22
 
 Security hardening, part 5: the relay (now version 5) and the bridge.

@@ -31,9 +31,11 @@ class El {
 function store(init = {}) { const m = new Map(Object.entries(init)); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; }
 
 /** A page with one LightCraft tab. relay(url) says how the relay answers:
- *  "refuse" (closed before opening) or a relayVersion to welcome with. */
+ *  "refuse" (closed before opening), "full" (opens, then closed), "wrong" (opens, then
+ *  "wrong bridge token"; "wrong-quiet" loses the close reason, as some proxies do)
+ *  or a relayVersion to welcome with. waits collects the reconnect delays asked for. */
 async function openPage(relay, { local = {}, session = {} } = {}) {
-  const urls = [], sockets = [];
+  const urls = [], sockets = [], waits = [];
   class WS {
     constructor(url) {
       this.url = url; this.readyState = 0; this.sent = []; urls.push(url); sockets.push(this);
@@ -41,6 +43,12 @@ async function openPage(relay, { local = {}, session = {} } = {}) {
       setTimeout(() => {
         if (a === "refuse") { this.readyState = 3; this.onclose?.({ code: 1006, reason: "" }); return; }
         this.readyState = 1; this.onopen?.();
+        if (a === "full") { this.readyState = 3; this.onclose?.({ code: 1013, reason: "too many tabs" }); return; }
+        if (a === "wrong" || a === "wrong-quiet") {
+          this.onmessage?.({ data: JSON.stringify({ type: "error", message: "wrong bridge token" }) });
+          this.readyState = 3; this.onclose?.(a === "wrong" ? { code: 1008, reason: "wrong bridge token" } : { code: 1006, reason: "" });
+          return;
+        }
         this.onmessage?.({ data: JSON.stringify({ type: "welcome", sessionId: "s1", ...(a >= 2 ? { relayVersion: a } : {}) }) });
       }, 1);
     }
@@ -53,7 +61,7 @@ async function openPage(relay, { local = {}, session = {} } = {}) {
   const window = { addEventListener() {}, lightcraft: { command: async () => "{}" }, CRAFT_RELAY: { url: "/relay" } };
   const localStorage = store(local), sessionStorage = store(session);
   // Reconnects normally wait a second or more; shorten long waits so several fit in a test.
-  const quick = (f, ms) => setTimeout(f, ms >= 1000 ? 5 : ms);
+  const quick = (f, ms) => { if (ms >= 1000) waits.push(ms); return setTimeout(f, ms >= 1000 ? 5 : ms); };
   vm.runInNewContext(adapters + "\n" + loader, { window, document, location, localStorage, sessionStorage, WebSocket: WS, setTimeout: quick, clearTimeout, setInterval: () => 0, clearInterval() {},
     fetch: async () => ({ json: async () => ({ lightcraft: "v0.22.0" }) }), console: { log() {} }, performance, URL, URLSearchParams, atob, btoa, TextEncoder, Blob, HTMLAnchorElement: class {},
     indexedDB: { open: () => ({}) }, BroadcastChannel: class { postMessage() {} }, encodeURIComponent, decodeURIComponent });
@@ -65,7 +73,7 @@ async function openPage(relay, { local = {}, session = {} } = {}) {
     btn("Connect agent").on.click();
     await tick(wait);
   };
-  return { urls, sockets, btn, connect, body, localStorage, sessionStorage, leaked: () => urls.filter((u) => u.includes("token")).length };
+  return { urls, sockets, waits, btn, connect, body, localStorage, sessionStorage, leaked: () => urls.filter((u) => u.includes("token")).length };
 }
 const oldRelay = (u) => (u.includes("?token=") ? 3 : "refuse");   // before Dec 15, 2026: token in the URL only
 const THEIRS = "https://their-relay.example";
@@ -103,6 +111,22 @@ await p.connect(THEIRS); p.btn("Connect the old way")?.on.click(); await tick(40
 updated = true; const before = p.leaked();
 p.sockets.at(-1).readyState = 3; p.sockets.at(-1).onclose({ code: 1006, reason: "" }); await tick(60);
 ok("after the relay is updated: at most one more old-way try, then the new way", p.leaked() - before <= 1 && p.sockets.at(-1).sent[0]?.token === TOKEN, p.urls.join(" "));
+
+// A wrong token can't become right by trying again: stop, forget it, ask.
+for (const how of ["wrong", "wrong-quiet"]) {
+  let answer = how;
+  p = await openPage(() => answer);
+  await p.connect("/relay", 120);
+  ok(`${how}: tried once, not over and over`, p.urls.length === 1, String(p.urls.length));
+  ok(`${how}: the panel asks for the right token`, /Wrong bridge token\. Paste the current one/.test(p.body.textContent) && /not connected/.test(p.body.textContent), p.body.textContent.slice(0, 200));
+  ok(`${how}: the wrong token is forgotten`, p.sessionStorage.getItem("craftRelayToken") === null && p.body.find((e) => e.attrs?.type === "password").value === "");
+  answer = 5;
+  await p.connect("/relay");
+  ok(`${how}: the right token then connects`, p.urls.length === 2 && /agent connected/.test(p.body.textContent), String(p.urls.length));
+}
+p = await openPage(() => "full");
+await p.connect("/relay", 120);
+ok("opened but turned away: keeps trying, waiting longer each time", p.waits.length >= 4 && p.waits[0] === 1000 && p.waits[1] === 2000 && p.waits[2] === 4000, p.waits.slice(0, 5).join(","));
 
 // Uploads must not follow a redirect to somewhere that wasn't approved.
 let init = null; const w2 = {};

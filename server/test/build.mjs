@@ -34,6 +34,11 @@ ok("build-craft-web: read-only by default, write only in the build job",
 ok("server Dockerfile installs with npm ci (lockfile versions)", /RUN npm ci\b/.test(root("server/Dockerfile")) && !/npm install/.test(root("server/Dockerfile")));
 const froms = [...docker.matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]);
 ok("site Dockerfile: every base image pinned to a digest", froms.length >= 2 && froms.every((f) => /@sha256:[0-9a-f]{64}$/.test(f)), froms.join(", "));
+// 1.31.11 and 1.30.9 are the first with every fix listed on nginx.org on Dec 22, 2026.
+const ng = (docker.match(/^FROM nginx:(\d+)\.(\d+)\.(\d+)-alpine@/m) ?? []).slice(1).map(Number);
+ok("site Dockerfile: nginx names its exact version, 1.31.11 or newer (or 1.30.9+)",
+  ng.length === 3 && (ng[0] > 1 || ng[1] > 31 || (ng[1] === 31 && ng[2] >= 11) || (ng[1] === 30 && ng[2] >= 9)), ng.join("."));
+ok("Cloudflare: old versions have no public preview address", /^preview_urls = false$/m.test(root("cloudflare/wrangler.toml").split(/^\[/m)[0]));
 const dep = root(".github/dependabot.yml");
 ok("Dependabot covers the relay's npm, the root npm, Actions and both Dockerfiles",
   /package-ecosystem: "npm"\n\s+directory: "\/server"/.test(dep) && /package-ecosystem: "npm"\n\s+directory: "\/"/.test(dep) &&

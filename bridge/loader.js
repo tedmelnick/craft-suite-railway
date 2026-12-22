@@ -313,6 +313,7 @@
   function connect(url, token) {
     dbg("connect requested, url:", url, "token length:", token.length);
     closeSocket(false);
+    setFlag("token", false);
     setStatus("connecting");
     var ws;
     try {
@@ -329,11 +330,10 @@
       return;
     }
     state.ws = ws;
-    var opened = false;
+    var opened = false, wrongToken = false;
     ws.onopen = function () {
       opened = true;
       dbg("socket open, sending hello", { app: APP, version: state.version, tabId: state.tabId });
-      state.backoff = 1000;
       var hello = { type: "hello", app: APP, version: state.version, tabId: state.tabId };
       if (!legacy) hello.token = token;
       ws.send(JSON.stringify(hello));
@@ -343,6 +343,7 @@
       try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (m.type === "welcome") {
         state.sessionId = m.sessionId;
+        state.backoff = 1000; // only now: an open socket can still be refused
         setStatus("connected");
         showOldWayOffer(null);
         if (m.relayVersion >= 4) { rememberModern(url); setOldWay(null); }
@@ -351,6 +352,7 @@
       } else if (m.type === "request") {
         handleRequest(m);
       } else if (m.type === "error") {
+        if (m.message === WRONG_TOKEN) wrongToken = true;
         setNote(m.message);
       }
     };
@@ -362,6 +364,7 @@
         if (legacy) setOldWay(null); // refused: don't keep putting the token in URLs
         if (mayUseOldWay(url)) showOldWayOffer(url, token);
       }
+      if (wrongToken || (ev.code === 1008 && ev.reason === WRONG_TOKEN)) { askForToken(); return; }
       if (ev.code === 1008) setNote(ev.reason || "the relay refused this connection (check the bridge token)");
       setStatus("reconnecting");
       setTimeout(function () {
@@ -373,6 +376,18 @@
       state.backoff = Math.min(state.backoff * 2, 15000);
     };
     ws.onerror = function (e) { dbg("socket error event"); /* onclose follows */ };
+  }
+  /* The relay said the token is wrong. Trying it again can't work (and fills the
+   * relay's failed-login count), so stop, forget it and wait for the right one. */
+  var WRONG_TOKEN = "wrong bridge token"; // server/src/index.ts sends exactly this
+  function askForToken() {
+    state.ws = null;
+    state.backoff = 1000;
+    sessionStorage.removeItem("craftRelayToken");
+    if (tokenInput) tokenInput.value = "";
+    setStatus("idle");
+    setNote("Wrong bridge token. Paste the current one (BRIDGE_TOKEN on your relay) and click Connect agent.");
+    setFlag("token", true);
   }
   function closeSocket(manual) {
     state.manualClose = manual;
@@ -526,12 +541,18 @@
    * relay change; raise RELAY_REQUIRED only when an older relay would actually fail. */
   var RELAY_LATEST = 5, RELAY_REQUIRED = 1;
   var relayEl, fabEl;
+  // The dot on the ⦿ button: something in the panel needs the user.
+  var flags = {};
+  function setFlag(why, on) {
+    flags[why] = on;
+    if (fabEl) fabEl.classList.toggle("flag", !!(flags.relay || flags.token));
+  }
   function showRelayNotice(v) {
     if (!relayEl) return;
     var level = v < RELAY_REQUIRED ? "required" : v < RELAY_LATEST ? "available" : "";
     relayEl.className = "relay " + level;
     relayEl.style.display = level ? "block" : "none";
-    if (fabEl) fabEl.classList.toggle("flag", !!level);
+    setFlag("relay", !!level);
     if (!level) return;
     relayEl.textContent = "";
     relayEl.appendChild(el("b", { text: level === "required" ? "Your relay needs an update" : "Relay update available" }));
@@ -681,6 +702,7 @@
       sessionStorage.removeItem("craftRelayToken");
       setOldWay(null);
       showOldWayOffer(null);
+      setFlag("token", false);
       closeSocket(true);
       setNote("");
     } });

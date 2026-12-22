@@ -47,7 +47,8 @@ const HASHED = /^(photocraft|pdfcraft|vectorcraft|cadcraft|deckcraft|gridcraft|s
 const HIDDEN = /(^|\/)(\.htaccess|_headers|_redirects|_manifest\.json|[^/]*\.trunk-lock)$/;
 
 // Security headers: keep in step with nginx/templates/default.conf.template and
-// split_assets.py. The CSP is REPORT-ONLY: it logs, it doesn't block.
+// split_assets.py. The CSP here is REPORT-ONLY because this Worker never serves a
+// page: pages are static assets, with an enforced CSP from the _headers file.
 const CSP_REPORT_ONLY = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: wss: blob: data:; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 
 function baseHeaders(h) {
@@ -70,22 +71,42 @@ async function relay(request, env, url) {
   // /relay/<path> -> <RELAY_ORIGIN>/<path>, WebSocket upgrades included.
   if (!env.RELAY_ORIGIN) return notFound();
   const target = new URL(url.pathname.replace(/^\/relay/, "") + url.search, env.RELAY_ORIGIN);
-  return fetch(new Request(target, request));
+  const res = await fetch(new Request(target, request));
+  // A WebSocket answer must go back untouched, or the connection is lost.
+  if (res.status === 101 || res.webSocket) return res;
+  const out = new Response(res.body, res);
+  baseHeaders(out.headers);
+  // As on Railway: the relay's answers may be read by the sites it allows.
+  out.headers.delete("Cross-Origin-Resource-Policy");
+  return out;
+}
+
+function redirect(location) {
+  return new Response(null, { status: 301, headers: baseHeaders(new Headers({ Location: location })) });
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/healthz") return new Response("ok\n", { headers: { "Content-Type": "text/plain" } });
+    if (url.pathname === "/healthz") return new Response("ok\n", { headers: baseHeaders(new Headers({ "Content-Type": "text/plain" })) });
     if (url.pathname.startsWith("/relay/")) return relay(request, env, url);
     if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response("Method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD" } });
+      return new Response("Method not allowed\n", { status: 405, headers: baseHeaders(new Headers({ Allow: "GET, HEAD" })) });
     }
 
     let key;
     try { key = decodeURIComponent(url.pathname).replace(/^\/+/, ""); } catch { return notFound(); }
     if (key.includes("..") || HIDDEN.test(key)) return notFound();
     if (key === "" || key.endsWith("/")) key += "index.html";
+
+    // Pages are static assets. One only gets here through an odd spelling of its
+    // address (/photocraft/index%2Ehtml); send it to the real one, so no page is
+    // ever served without its enforced CSP.
+    if (/\.html?$/i.test(key)) {
+      const real = "/" + key.replace(/(^|\/)index\.html$/, "$1");
+      if (url.pathname === real || !(await env.SITE.head(key))) return notFound();
+      return redirect(url.origin + real + url.search);
+    }
 
     const ext = (key.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || "";
     const wantsGz = GZ.has(ext) && /\bgzip\b/.test(request.headers.get("Accept-Encoding") || "");
@@ -96,7 +117,7 @@ export default {
     if (!obj) {
       // "/photocraft" (no slash) -> "/photocraft/", like nginx's try_files $uri/.
       if (!ext && !url.pathname.endsWith("/") && (await env.SITE.head(key + "/index.html"))) {
-        return Response.redirect(url.origin + url.pathname + "/" + url.search, 301);
+        return redirect(url.origin + url.pathname + "/" + url.search);
       }
       return notFound();
     }

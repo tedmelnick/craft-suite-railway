@@ -11,7 +11,7 @@ downloads are free, so visitors' traffic doesn't cost the site owner anything.
 | `worker.js` | Serves the site from R2 with the headers the apps need (COOP/COEP/CORP), MIME types, caching, precompressed `.gz` copies, directory pages, and the `/relay/` proxy |
 | `wrangler.toml` | Worker name, R2 bucket, and the relay `/relay/` forwards to |
 | `build_site.py` | Builds the site like the Dockerfile does (reads its app versions) |
-| `split_assets.py` | Copies the files under 25 MiB into the static assets folder and writes its `_headers` |
+| `split_assets.py` | Copies the files under 25 MiB into the static assets folder and writes its `_headers`, with an enforced Content-Security-Policy for every page |
 | `sync_r2.py` | Uploads only changed files to R2 (keeps a SHA-256 manifest in the bucket) |
 | `../.github/workflows/cloudflare.yml` | Runs them on every push to `main` that touches the site |
 
@@ -20,6 +20,15 @@ downloads are free, so visitors' traffic doesn't cost the site owner anything.
 - **R2:** 10 GB storage (the site is ~0.85 GB with its `.gz` copies), 10 million reads a month, free downloads.
 - **Static assets:** free and unlimited; they don't count as Worker requests.
 - **Workers:** 100,000 requests a day, now used only by the big `.wasm` files (about one per app opened), `/relay/` and 404s. Past that, visitors get an error until midnight UTC; nothing is billed. The Workers Paid plan ($5/month) lifts the cap if it's ever needed.
+
+## Content-Security-Policy
+
+Every page enforces one. For the app pages, `split_assets.py` reads each app's `index.html`
+and allows exactly the inline scripts it finds (by SHA-256), so updating an app needs no edit.
+The publish stops if a page has an inline `on...=` handler or a script from another site,
+because the policy would block it; nothing is deployed in that case.
+
+Old versions have no public preview address (`preview_urls = false`).
 
 ## Set up (once)
 
