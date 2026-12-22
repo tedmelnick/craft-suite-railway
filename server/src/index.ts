@@ -19,7 +19,8 @@ const RELAY_VERSION = 5;
 const MCP_TOKEN = process.env.MCP_TOKEN ?? "";
 const BRIDGE_TOKEN = process.env.BRIDGE_TOKEN ?? "";
 // Sites allowed to open bridge connections (comma-separated origins, e.g.
-// "https://craft-suite.tedme.workers.dev,https://craft-suite-production-d671.up.railway.app").
+// "https://craft-suite.tedme.workers.dev"). List only sites whose app pages you use: one that
+// just redirects elsewhere, like this repo's Railway site, doesn't belong here.
 // Required: without it any web page holding the bridge token could connect.
 // "*" still turns the check off, but only when set on purpose.
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")

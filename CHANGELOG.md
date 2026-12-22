@@ -6,6 +6,31 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.8.1] - 2026-12-22
+
+Security hardening, part 7: how the apps and the relay are built. Nothing changes in the apps, and
+the relay is still version 5.
+
+### Changed
+- Building an app from the ArtCraft team's source can no longer touch this repository. The build job
+  is read-only and has no GitHub token or shared build cache; a separate job that runs nothing from
+  outside makes the release.
+- App builds use an exact Rust version (1.100.1) and an exact trunk version (0.22.2) whose download
+  is checked against its SHA-256, instead of whatever is newest that day.
+- The relay's Node image is pinned to an exact version and digest (22.24.0, the one already running).
+  Dependabot keeps it current within Node 22.
+- GitHub's checkout action is version 7.0.1 (was 4.4.0).
+- The relay's example settings no longer list the Railway site, which only redirects. Relay owners
+  can take it out of `ALLOWED_ORIGINS`.
+
+### Added
+- "Build Craft web apps" has a test run: give it an app name and it builds that app without
+  publishing anything.
+
+### Fixed
+- If an app ever ships a page besides `index.html`, its enforced Content-Security-Policy now also
+  covers the page's address without `.html`. No app has one today.
+
 ## [0.8.0] - 2026-12-22
 
 Security hardening, part 6: the site itself. The relay is unchanged (still version 5).

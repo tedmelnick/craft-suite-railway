@@ -66,14 +66,15 @@ ok("the real page's address never loops through the Worker", r.status === 404, S
 const python = ["python3", "python", "py"].find((p) => { const t = spawnSync(p, ["-c", "print('ok')"], { encoding: "utf8" }); return t.status === 0 && t.stdout.trim() === "ok"; });
 ok("Python is installed", !!python);
 const tmp = mkdtempSync(join(tmpdir(), "craft-split-"));
-/** Runs split_assets.py on a site with one app page; returns its _headers rules by path. */
-function split(html) {
+/** Runs split_assets.py on a site with one app page (and any extra ones); returns its _headers rules by path. */
+function split(html, extra = {}) {
   const site = join(tmp, "site"), out = join(tmp, "out");
   rmSync(site, { recursive: true, force: true });
   for (const d of ["photocraft", "guide"]) mkdirSync(join(site, d), { recursive: true });
   writeFileSync(join(site, "index.html"), "<p>main</p>");
   writeFileSync(join(site, "guide", "index.html"), "<p>guide</p>");
   writeFileSync(join(site, "photocraft", "index.html"), html);
+  for (const [name, text] of Object.entries(extra)) writeFileSync(join(site, "photocraft", name), text);
   const run = spawnSync(python, ["-I", here("cloudflare/split_assets.py"), site, out], { encoding: "utf8" });
   if (run.status !== 0) return { error: run.stderr };
   const rules = {};
@@ -104,6 +105,13 @@ for (const [what, html] of [["an inline onclick=", page().replace("<p>", '<p onc
   s = split(html);
   ok(`${what} stops the build (the policy would break it)`, /would block/.test(s.error ?? ""), s.error);
 }
+// Cloudflare serves about.html at /photocraft/about, so that address needs the policy too.
+s = split(page(), { "about.html": page(A + "// about") });
+ok("another app page: the enforced policy covers its address with and without .html",
+  !!csp("/photocraft/about") && csp("/photocraft/about") === csp("/photocraft/about.html") && csp("/photocraft/about") !== csp("/photocraft/") &&
+  ["/photocraft/about", "/photocraft/about.html"].every((p) => s.rules?.[p]?.includes("! Content-Security-Policy-Report-Only")), s.error);
+s = split(page(), { "about us.html": page() });
+ok("a page name _headers can't match for sure stops the build", /rename it/.test(s.error ?? ""), s.error);
 rmSync(tmp, { recursive: true, force: true });
 
 console.log(`\n${passed} passed, ${failed} failed`);

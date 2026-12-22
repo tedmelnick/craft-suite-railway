@@ -62,6 +62,11 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
+    # The relay stays on Node 22 (supported until April 30, 2027) and still gets its fixes.
+    # Moving to a newer Node line is a decision to make and test, not a weekly update.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 3
     commit-message:
       prefix: "Base images"

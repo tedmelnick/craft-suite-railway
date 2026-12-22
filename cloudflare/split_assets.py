@@ -101,13 +101,18 @@ def app_csp(path):
 
 
 def app_rules(key, path):
-    """_headers rules for one app page: its folder address and its file name."""
+    """_headers rules for one app page, under every address Cloudflare serves it at:
+    its file name, plus the folder (index.html) or the name without .html (any other page)."""
+    if not re.fullmatch(r"[A-Za-z0-9._/-]+", key):
+        sys.exit(f"{key}: _headers can't name this page reliably; rename it")
     line = f"  Content-Security-Policy: {app_csp(path)}"
     if len(line) > MAX_LINE:
         sys.exit(f"{key}: its Content-Security-Policy line is {len(line)} characters; Cloudflare allows {MAX_LINE}")
     paths = ["/" + key]
     if key.endswith("/index.html"):
         paths.insert(0, "/" + key[:-len("index.html")])
+    elif key.endswith(".html"):
+        paths.insert(0, "/" + key[:-len(".html")])
     return [f"{p}\n  ! Content-Security-Policy-Report-Only\n{line}\n" for p in paths]
 
 
