@@ -21,6 +21,8 @@ Security hardening, part 6: the site itself. The relay is unchanged (still versi
 - The Railway site runs nginx 1.31.11 (was 1.27, which no longer gets fixes) and builds on Alpine 3.25.
 
 ### Fixed
+- On Cloudflare, an address like `/relay//other.site/` made the site fetch `other.site` and show its
+  answer as if it were part of the Craft Suite. `/relay/` now only ever reaches the relay.
 - After a wrong bridge token the page tried again about once a second, forever. It now stops, forgets
   the token and asks for the right one, with a dot on the ⦿ button.
 - When the relay turns a tab away for another reason, the page waits longer between tries.

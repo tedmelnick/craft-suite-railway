@@ -40,6 +40,10 @@ ok("/relay/: forwarded to the relay", asked === "https://relay.example/mcp?x=1",
 ok("/relay/: every security header added", !missing(r).length, missing(r).join(", "));
 ok("/relay/: status, body and the relay's own headers unchanged",
   r.status === 401 && r.headers.get("X-Relay") === "kept" && r.headers.get("Content-Type") === "application/json" && (await r.text()) === '{"a":1}');
+for (const trick of ["/relay//evil.example/x", "/relay/\\evil.example/x", "/relay///evil.example/x", "/relay/https://evil.example/x"]) {
+  asked = null; await ask(trick);
+  ok(`${trick}: only ever reaches the relay`, !asked || new URL(asked).host === "relay.example", asked);
+}
 const socket = { status: 101, webSocket: {}, headers: new Headers() };
 globalThis.fetch = async () => socket;
 r = await ask("/relay/bridge");

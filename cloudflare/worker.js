@@ -70,7 +70,11 @@ function notFound() {
 async function relay(request, env, url) {
   // /relay/<path> -> <RELAY_ORIGIN>/<path>, WebSocket upgrades included.
   if (!env.RELAY_ORIGIN) return notFound();
-  const target = new URL(url.pathname.replace(/^\/relay/, "") + url.search, env.RELAY_ORIGIN);
+  // Set the path on the relay's own address; never parse it as an address, or
+  // /relay//other.site/ would fetch other.site and serve it as if it were ours.
+  const target = new URL(env.RELAY_ORIGIN);
+  target.pathname = url.pathname.replace(/^\/relay\/+/, "/");
+  target.search = url.search;
   const res = await fetch(new Request(target, request));
   // A WebSocket answer must go back untouched, or the connection is lost.
   if (res.status === 101 || res.webSocket) return res;
