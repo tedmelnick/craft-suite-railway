@@ -6,6 +6,13 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.11.1] - 2026-12-23
+
+### Fixed
+
+- A second tab of LightCraft, which the app itself blocks as "already open", can no longer connect
+  the agent and take over from the tab that is running it. It now says why instead.
+
 ## [0.11.0] - 2026-12-23
 
 ### Added
