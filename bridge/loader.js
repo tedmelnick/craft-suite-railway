@@ -684,6 +684,9 @@
       ".relay.required { background:rgba(224,122,94,.12); border:1px solid rgba(224,122,94,.5); color:#e07a5e; }",
       ".fab.flag::after { content:''; position:absolute; top:2px; right:2px; width:10px; height:10px; border-radius:50%; background:#e0b25e; border:2px solid #1d1f27; }",
       ".fab { position:relative; }",
+      // SolidCraft's usage statistics notice: the button moves above it, the panel opens beside the button.
+      ".raised.fab { transform:translateY(-224px); }",
+      ".raised ~ .panel { right:52px; bottom:0; }",
       "input[type=text],input[type=password] { width:100%; background:#14151a; color:#e8e9ee; border:1px solid #3a3d48; border-radius:7px; padding:6px 8px; font:12px ui-monospace,monospace; margin:3px 0 8px; }",
       "label { font-size:11.5px; color:#9a9daa; display:block; }",
       ".row { display:flex; gap:8px; margin-bottom:8px; }",
@@ -766,6 +769,7 @@
 
     renderStatus();
     renderLog();
+    if (APP === "solidcraft") clearSolidNotice(fab);
     // Deep link: /lightcraft/?agent=1 opens the panel (connecting still needs
     // an explicit Connect with the token).
     if (new URLSearchParams(location.search).has("agent")) {
@@ -774,6 +778,20 @@
     }
   }
   var panel;
+
+  /* SolidCraft draws its usage statistics notice on the canvas, in the bottom-right corner: on the
+   * start page it reaches 116px up, and in a design (above the History bar) 222px. Until it has
+   * been answered, keep the button above both. The app records the answer in localStorage; if
+   * that record is missing or changes shape, the button stays in its usual place. */
+  function clearSolidNotice(fab) {
+    var check = function () {
+      var ok;
+      try { ok = JSON.parse(localStorage.getItem("usage_statistics")).notice_ok; } catch (e) { /* not written yet */ }
+      fab.classList.toggle("raised", ok === false);
+      if (ok !== true) setTimeout(check, 1000);
+    };
+    check();
+  }
 
   /* ---------- boot: wait for the app's API, then show the button ---------- */
   function boot(attempt) {

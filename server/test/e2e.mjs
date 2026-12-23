@@ -30,7 +30,20 @@ const relay = spawn(process.execPath, ["dist/index.js"], {
 });
 relay.stdout.on("data", (d) => { if (process.env.VERBOSE) process.stdout.write(d); });
 relay.stderr.on("data", (d) => process.stderr.write(d));
-await new Promise((r) => setTimeout(r, 1500));
+// Wait until the relay answers, however long this PC takes to start Node, instead of a fixed pause.
+async function relayReady(ms = 30000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    if (relay.exitCode !== null) throw new Error(`the relay exited at startup (code ${relay.exitCode})`);
+    try {
+      if ((await fetch(`${BASE}/healthz`, { signal: AbortSignal.timeout(1000) })).ok) return;
+    } catch { /* not listening yet */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  relay.kill("SIGTERM");
+  throw new Error(`the relay did not answer /healthz within ${ms / 1000} s`);
+}
+await relayReady();
 
 async function mcp(body, token = MCP_TOKEN) {
   const headers = { "content-type": "application/json", "accept": "application/json, text/event-stream" };
