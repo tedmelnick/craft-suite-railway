@@ -6,6 +6,19 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.10.0] - 2026-12-22
+
+Two app updates and a relay fix. The relay is now version 6.
+
+### Changed
+- LightCraft 0.22.0 to 0.23.0 and FilmCraft 0.20.1 to 0.21.1, both the ArtCraft team's official
+  releases.
+
+### Fixed
+- A reloaded or reconnected app tab replaces its own old relay session at once, instead of holding
+  a second slot for up to 30 seconds. If you run your own relay, update it to get this.
+  Adapted from Derek Cheung's fork.
+
 ## [0.9.0] - 2026-12-22
 
 Claude can now get exchange-format files out of three apps. The relay is unchanged (version 5).
