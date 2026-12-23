@@ -6,6 +6,18 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.9.0] - 2026-12-22
+
+Claude can now get exchange-format files out of three apps. The relay is unchanged (version 5).
+
+### Added
+- VectorCraft: `get_file` or `send_file` with a `.png` or `.svg` name exports the open document.
+- FigCraft: a `.png` name exports the current page.
+- DeckCraft: a `.pptx` name exports the open presentation.
+
+A file that `list_files` already shows is returned as before. Adapted from Derek Cheung's fork,
+without its Craft Cloud feature.
+
 ## [0.8.1] - 2026-12-22
 
 Security hardening, part 7: how the apps and the relay are built. Nothing changes in the apps, and
