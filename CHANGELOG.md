@@ -6,6 +6,13 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.11.2] - 2026-12-23
+
+### Added
+
+- A "Coming soon" card for StencilCraft under Graphics & Design. It has no official browser build
+  yet, so the card links to its repository.
+
 ## [0.11.1] - 2026-12-23
 
 ### Fixed
