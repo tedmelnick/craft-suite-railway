@@ -19,6 +19,8 @@ const APPS = [
   // No browser release yet: shown as a "coming soon" card until upstream ships a web build.
   { slug: "anicraft", name: "AniCraft", like: "Animate", soon: true, repo: "https://github.com/storytold/anicraft",
     desc: "2D vector animation: timeline, layers, keyframes, classic and shape tweens, onion skinning." },
+  { slug: "stencilcraft", name: "StencilCraft", like: "", soon: true, repo: "https://github.com/storytold/stencilcraft",
+    desc: "Stencil and cutting prep for laser, vinyl and blade cutters: kerf compensation, sheet tiling, cut layers." },
   { slug: "craft-anything", name: "Craft Anything", like: "", desc: "Studies a target, has a coding agent build a new project, and refines it against the original." },
 ];
 // The page groups the apps into these categories, in this order; an app left
@@ -27,7 +29,7 @@ const catIcon = (viewBox, paths) => '<svg viewBox="' + viewBox + '" fill="none" 
 const CATEGORIES = [
   { title: "Photo", apps: ["photocraft", "lightcraft"],
     icon: catIcon("0 0 24 24", '<path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/>') },
-  { title: "Graphics & Design", apps: ["vectorcraft", "figcraft", "designcraft"],
+  { title: "Graphics & Design", apps: ["vectorcraft", "figcraft", "designcraft", "stencilcraft"],
     icon: catIcon("0 0 24 24", '<path d="M12 3l5.5 7.5L12 21 6.5 10.5z"/><path d="M12 21v-7.5"/><circle cx="12" cy="11.6" r="1.6"/>') },
   { title: "Video & Audio", apps: ["filmcraft", "effectcraft", "soundcraft", "anicraft"],
     icon: catIcon("0 0 30 24", '<path d="M2.5 5.5l9.5 6.5-9.5 6.5z"/><path d="M15.5 16v-4a6 6 0 0 1 12 0v4"/><path d="M15.5 12.8h3v5.7h-3zM24.5 12.8h3v5.7h-3z"/>') },
@@ -46,6 +48,7 @@ const INK = {
   wordcraft: "#8EA2FF", gridcraft: "#4FD68A", deckcraft: "#FFA060", pdfcraft: "#F23A62",
   cadcraft: "#7CC8FF", materialcraft: "#63C5D3", texturecraft: "#E58A4E", "craft-anything": "#74AAFF",
   anicraft: "#E9D44A", // not in the launcher yet: the yellow of AniCraft's own icon, lightened
+  stencilcraft: "#CF8AE6", // the purple of StencilCraft's own icon, lightened
 };
 // Craft Anything's raven icon is an ArtCraft brand asset (not open source), so it isn't
 // bundled here; its card shows the letter badge.

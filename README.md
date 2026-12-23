@@ -18,6 +18,7 @@ explains how to use them.
 | Graphics & Design | [VectorCraft](https://github.com/storytold/vectorcraft) | Illustrator | yes |
 | | [FigCraft](https://github.com/storytold/figcraft) | Figma | yes |
 | | [DesignCraft](https://github.com/storytold/designcraft) | InDesign | yes |
+| | [StencilCraft](https://github.com/storytold/stencilcraft) | | coming soon (no browser build yet) |
 | Video & Audio | [FilmCraft](https://github.com/storytold/filmcraft) | Premiere | yes |
 | | [EffectCraft](https://github.com/storytold/effectcraft) | After Effects | yes |
 | | [SoundCraft](https://github.com/storytold/soundcraft) | a DAW | yes |
@@ -40,7 +41,7 @@ or Edge is recommended (WebGPU).
 
 Compared with Derek's original (commit `f1420e8`, October 2026):
 
-- **Ten more apps** (six to 16), plus a "coming soon" card for AniCraft.
+- **Ten more apps** (six to 16), plus "coming soon" cards for AniCraft and StencilCraft.
 - **Claude control for 15 of the 16.** The newer official releases include their own
   in-page Claude API; DesignCraft, MaterialCraft and TextureCraft are built
   here from upstream source with a small patch that adds one (see "Builds" below).
