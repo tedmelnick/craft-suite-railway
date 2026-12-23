@@ -146,6 +146,10 @@ agent panel shows a notice; update your fork with GitHub's **Sync fork** button.
 media never enters the conversation) and `put_file` (import into the app from base64 or a URL the page
 fetches). Each app's adapter is in `bridge/adapters.js`.
 
+**Exports.** The web builds keep no files of their own for some formats, so `get_file` and
+`send_file` export the open document when a name ends `.png` or `.svg` (VectorCraft), `.png`
+(FigCraft, the current page) or `.pptx` (DeckCraft) and `list_files` doesn't already show it.
+
 **Moving files between apps (the shelf).** Every app is served from the same address,
 so their tabs share one browser store. `send_file` with url `https://shelf/<name>` puts
 a file on the shelf; `put_file` with that url in another tab imports it; `list_files`

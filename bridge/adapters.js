@@ -19,7 +19,7 @@
     xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     xlsm: "application/vnd.ms-excel.sheet.macroEnabled.12", ods: "application/vnd.oasis.opendocument.spreadsheet",
     docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    odt: "application/vnd.oasis.opendocument.text", rtf: "application/rtf", tsv: "text/tab-separated-values"
+    odt: "application/vnd.oasis.opendocument.text", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", rtf: "application/rtf", tsv: "text/tab-separated-values"
   };
   function extOf(path) { var m = /\.([a-z0-9]+)$/i.exec(String(path || "")); return m ? m[1].toLowerCase() : ""; }
   function toBase64(bytes) {
@@ -443,7 +443,12 @@
       });
     },
     runCommand: function (command, params) { return window.vectorcraft.execute(command, params || {}); },
-    inspect: function () { return window.vectorcraft.inspect(); },
+    inspect: function () {
+      return Promise.resolve(window.vectorcraft.inspect()).then(function (r) {
+        if (r && typeof r === "object") r.exportNote = "get_file or send_file with a name ending .png or .svg that isn't in list_files returns the open document";
+        return r;
+      });
+    },
     image: function () {
       // Prefer an engine-side render (document.export without a path returns
       // dataBase64): no GPU capture, so it works even when the canvas isn't
@@ -459,15 +464,31 @@
       });
     },
     listFiles: function () { return window.vectorcraft.files(); },
+    /* The web build has no file system, so exports never reach files(). A name ending
+     * .png or .svg that isn't in the file table means the open document, exported
+     * (document.export without a path returns dataBase64). From derekcheungsa's fork. */
+    exportCurrent: function (format) {
+      return window.vectorcraft.execute("document.export", { format: format, includeArtboardFill: false }).then(function (r) {
+        var b = r && (r.dataBase64 || r.data_base64 || r.data);
+        if (!b) throw new Error("document.export returned no data");
+        return fromBase64(b);
+      });
+    },
     file: function (path) {
-      return Promise.resolve(window.vectorcraft.readFile(path)).then(function (bytes) {
+      var self = this;
+      return Promise.resolve().then(function () { return window.vectorcraft.readFile(path); }).then(function (bytes) {
         if (bytes && bytes instanceof Error) throw bytes;
         if (!bytes) throw new Error(path + ": not found");
         return bytes;
+      }).catch(function (e) {
+        var m = /\.(png|svg)$/i.exec(path || "");
+        if (!m) throw e;
+        return self.exportCurrent(m[1].toLowerCase());
       });
     },
     sendFile: function (path, url, method) {
-      return uploadBytes(function (p) { return Promise.resolve(window.vectorcraft.readFile(p)); }, path, url, method);
+      var self = this;
+      return uploadBytes(function (p) { return self.file(p); }, path, url, method);
     },
     importFile: function (args) {
       if (typeof window.vectorcraft.openFile !== "function") {
@@ -562,14 +583,34 @@
       urlFlag: "control",
       control: UI_COMMON.concat(["document.inspect", "doc.list", "ui.input", "ui.pointer", "ui.menu.invoke", "ui.render", "command.batch"]),
       readOnly: ["document.inspect", "doc.list", "ui.inspect", "ui.screenshot", "ui.render"],
-      openExt: /\.(fig|figcraft|svg|png|jpe?g)$/i
+      openExt: /\.(fig|figcraft|svg|png|jpe?g)$/i,
+      // A .png name that isn't in the file table: the current page, exported. All its top-level
+      // layers are named, because with no ids FigCraft exports only the selection.
+      fallback: {
+        ext: ".png",
+        bytes: function (call) {
+          return call("document.inspect", {}).then(function (d) {
+            d = typeof d === "string" ? JSON.parse(d) : d;
+            var page = d && d.pages && d.pages[(d.currentPage || 1) - 1];
+            var ids = (page && page.children || []).map(function (c) { return c.id; });
+            if (!ids.length) throw new Error("nothing to export: open a design with something on the current page");
+            return call("file.export", { ids: ids, format: "png" });
+          });
+        }
+      }
     },
     deckcraft: {
       versions: ["0.15.0-main", "0.18"],
       control: UI_COMMON.concat(["document.inspect", "app.open", "app.save", "app.export", "show.start", "show.end",
         "slide.actions", "ui.dialog.open", "ui.dialog.close", "ui.ime", "ui.menu.invoke", "ui.pointer", "ui.render", "ui.tool.select"]),
       readOnly: ["document.inspect", "ui.inspect", "ui.screenshot", "ui.render"],
-      openExt: /\.(pptx|potx|odp)$/i
+      openExt: /\.(pptx|potx|odp)$/i,
+      // The web build saves .deckcraft files; a .pptx name that isn't in the file table gets
+      // the open presentation as PowerPoint bytes from the engine.
+      fallback: {
+        ext: ".pptx",
+        bytes: function (call) { return call("file.saveBytes", { format: "pptx" }); }
+      }
     },
     cadcraft: {
       versions: ["0.17.0-main", "0.20", "0.21"],
@@ -704,6 +745,15 @@
       });
     }
     var soft = function (p) { return Promise.resolve(p).catch(function (e) { return { error: String(e && e.message || e) }; }); };
+    // spec.fallback (from derekcheungsa's fork): the open document in an exchange format.
+    function exportFallback() {
+      return spec.fallback.bytes(call).then(function (r) {
+        r = typeof r === "string" ? JSON.parse(r) : r;
+        var b64 = r && (r.data || r.dataBase64 || r.base64);
+        if (!b64) throw new Error(app + " returned no export data");
+        return fromBase64(b64);
+      });
+    }
     return {
       app: app,
       versions: spec.versions,
@@ -733,6 +783,7 @@
             document: r[0],
             ui: { dialog: ui.dialog, tab: ui.tab || ui.ribbonTab, backstage: ui.backstage, windows: ui.windows || ui.documents, activeWindow: ui.activeWindow || ui.document }
           };
+          if (spec.fallback) out.exportNote = "get_file or send_file with a name ending " + spec.fallback.ext + " that isn't in list_files returns the open document";
           if (spec.openExt) out.host = { hosted: !!hostCanvas(app) && hostCanvas(app).getAttribute("data-host") === "page", ready: hostState.ready, dirty: hostState.dirty, lastError: hostState.lastError, files: hostState.files.length };
           return out;
         });
@@ -761,6 +812,7 @@
       } : undefined,
       file: function (path) {
         for (var i = 0; i < hostState.files.length; i++) if (hostState.files[i].path === path) return hostState.files[i].bytes;
+        if (spec.fallback && String(path || "").toLowerCase().slice(-spec.fallback.ext.length) === spec.fallback.ext) return exportFallback();
         throw new Error(path + ": not in the file table (save or export it in the app first; list_files shows what's there)");
       },
       sendFile: function (path, url, method) {
