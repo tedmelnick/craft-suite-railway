@@ -483,7 +483,11 @@
       }).catch(function (e) {
         var m = /\.(png|svg)$/i.exec(path || "");
         if (!m) throw e;
-        return self.exportCurrent(m[1].toLowerCase());
+        // A listed file that fails to read is an error, not a request to export.
+        return Promise.resolve(window.vectorcraft.files()).then(function (list) {
+          if ((list || []).some(function (f) { return f.path === path; })) throw e;
+          return self.exportCurrent(m[1].toLowerCase());
+        });
       });
     },
     sendFile: function (path, url, method) {
