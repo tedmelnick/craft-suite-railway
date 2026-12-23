@@ -8,7 +8,7 @@
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS fetch
 
 ARG PHOTOCRAFT_VERSION=0.5.0-main4-nobrand
-ARG LIGHTCRAFT_VERSION=0.22.0
+ARG LIGHTCRAFT_VERSION=0.23.0
 ARG PDFCRAFT_VERSION=0.21.1
 ARG VECTORCRAFT_VERSION=0.24.1
 ARG FILMCRAFT_VERSION=0.20.1
@@ -36,7 +36,7 @@ ARG WORDCRAFT_VERSION=0.19.1
 # builder with 504 for storytold's release assets. Keep each in step with its *_VERSION.
 # GitHub's downloads are flaky at times, so each file is retried for ~10 minutes,
 # switching between a mirror and the original upstream copy.
-ARG LIGHTCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/lightcraft-web-0.22.0-v0.22.0/lightcraft-web-0.22.0.zip"
+ARG LIGHTCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/lightcraft-web-0.23.0-v0.23.0/lightcraft-web-0.23.0.zip"
 ARG VECTORCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/vectorcraft-web-0.24.1-v0.24.1/vectorcraft-web-0.24.1.zip"
 ARG FILMCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/filmcraft-web-0.20.1-v0.20.1/filmcraft-web-0.20.1.zip"
 ARG CRAFT_ANYTHING_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/craft-anything-web-0.3.0-v0.3.0/craft-anything-web-0.3.0.zip"
@@ -62,7 +62,7 @@ ARG TEXTURECRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases
 # reach the site. When you change an app's *_VERSION / *_URL, update its *_SHA256:
 #   curl -fsSL <zip url> | sha256sum
 ARG PHOTOCRAFT_SHA256=242f3bd624c759115cfa94cff7a95fd27d6c866d8fcf7b4a246b7627e949c89b
-ARG LIGHTCRAFT_SHA256=396e1bc37c89a9066aa11ecc7362aea3842fd9c4cb85c9f8d6e1f2143cd23d28
+ARG LIGHTCRAFT_SHA256=faacfa9880e271130ddb2fa7f732a0fa5c9a10ce9cabe1b9aa8b193b4e60ed27
 ARG PDFCRAFT_SHA256=fe9708d46af191aebb56f70eb32cf8b112b0b9452d17ae6ba3a8c4a8665fe748
 ARG VECTORCRAFT_SHA256=de31befd175476f252e3563b4b1fdc6c887d5842b33fb7d1f5fdf007dc7633aa
 ARG FILMCRAFT_SHA256=1cf3072e3f3b6535fcd024d6f6ab2a16cf7776345d868037dc630de0ad0dbbb8
