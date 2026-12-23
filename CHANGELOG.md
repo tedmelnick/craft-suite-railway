@@ -6,6 +6,21 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.12.1] - 2026-12-23
+
+Two small fixes and a colour change. The relay is unchanged (version 7).
+
+### Fixed
+
+- SolidCraft: the ⦿ button no longer covers the usage statistics notice. It sits higher until you
+  press OK, then returns to the corner (this can take up to a minute).
+- The relay test waits until the relay answers instead of pausing 1.5 seconds, so a slow start no
+  longer stops a release.
+
+### Changed
+
+- Main page: the letter S on SolidCraft's card is now blue, like SolidCraft's own logo.
+
 ## [0.12.0] - 2026-12-23
 
 A 17th app, and a new "Coming soon" card. The relay is now version 7.
