@@ -6,6 +6,25 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.12.0] - 2026-12-23
+
+A 17th app, and a new "Coming soon" card. The relay is now version 7.
+
+### Added
+
+- SolidCraft 0.70.0 under 3D & CAD: parametric 3D CAD, a community app by Tangency Labs, as its
+  official release. Claude can drive it: run its commands, look at the window, open files, and
+  export STEP, STL, 3MF, OBJ, GLB or the editable design.
+- A "Coming soon" card for LoopCraft under Video & Audio. It has no stable release yet.
+- The guide says when SolidCraft can go online: anonymous usage statistics, only after you press OK,
+  and its EasyPrint upload.
+
+### Changed
+
+- The relay and the page refuse the SolidCraft commands that would replace the open design, delete
+  saved files, upload the model to EasyPrint or set up its built-in assistant. If you run your own
+  relay, update it when convenient; the page already blocks them.
+
 ## [0.11.2] - 2026-12-23
 
 ### Added

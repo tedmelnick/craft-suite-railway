@@ -31,8 +31,9 @@ MAX = 25 * 1024 * 1024
 HIDDEN = re.compile(r"(^|/)(\.htaccess|_headers|_redirects|_manifest\.json|[^/]*\.trunk-lock)$")
 # Keep these two in step with worker.js.
 UNHASHED = re.compile(r"^(lightcraft|effectcraft|filmcraft)/")
-HASHED = re.compile(r"^(photocraft|pdfcraft|vectorcraft|cadcraft|deckcraft|gridcraft|soundcraft|craft-anything"
-                    r"|designcraft|figcraft|materialcraft|texturecraft|wordcraft)/.*\.(wasm|js)$")
+HASHED = re.compile(r"^((photocraft|pdfcraft|vectorcraft|cadcraft|deckcraft|gridcraft|soundcraft|craft-anything"
+                    r"|designcraft|figcraft|materialcraft|texturecraft|wordcraft)/.*"
+                    r"|solidcraft/solidcraft-web-[0-9a-f]+(_bg)?)\.(wasm|js)$")
 # Report-only, for everything that isn't a page (scripts, images, .wasm): browsers log
 # what this would block, nothing is blocked. Pages get an enforced policy instead.
 CSP_REPORT_ONLY = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: wss: blob: data:; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")

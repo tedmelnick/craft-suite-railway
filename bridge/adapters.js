@@ -15,6 +15,7 @@
     wav: "audio/wav", mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac",
     ogg: "audio/ogg", flac: "audio/flac", mp4: "video/mp4", webm: "video/webm",
     mov: "video/quicktime", fcproj: "application/json", ecproj: "application/json",
+    step: "model/step", stp: "model/step", stl: "model/stl", obj: "model/obj", "3mf": "model/3mf", glb: "model/gltf-binary",
     pdf: "application/pdf", zip: "application/zip",
     xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     xlsm: "application/vnd.ms-excel.sheet.macroEnabled.12", ods: "application/vnd.oasis.opendocument.spreadsheet",
@@ -86,8 +87,18 @@
   ];
   var DENY_APP = {
     effectcraft: /(^|[.:])file\.newproject$/,
-    texturecraft: /(^|[.:])file\.new$/
+    texturecraft: /(^|[.:])file\.new$/,
+    solidcraft: /(^|[.:])(file\.(open_in_easyprint|trash)|doc\.recovery_discard|document\.import|settings\.profile\.delete)$|(^|[.:])(ui\.agent_chat$|assistant\.)/
   };
+  function appParams(c, p, app) {
+    if (app !== "solidcraft") return null;
+    if (/(^|[.:])(file\.new|doc\.open)$/.test(c) && p.new_tab !== true) return c + " without new_tab: true (it would replace the open design)";
+    if (/(^|[.:])ui\.(documents|window)$/.test(c)) {
+      if (/^(close|quit)/i.test(String(p.action == null ? "" : p.action))) return c + " with " + p.action;
+      if (p.answer === "dont_save" || (p.discard_row !== undefined && p.discard_row !== null)) return c + " without saving";
+    }
+    return null;
+  }
   var ID_KEYS = { command: 1, commandid: 1, cmd: 1, id: 1, method: 1 }, LIST_KEYS = { commands: 1, steps: 1 };
   var SCRIPT_COMMAND = /(^|[._:])(script|lisp)([._]|$)|scripts?\.browse|(run|new|install|check)script|(^|[.:])cmdline\.|plugin\.run/;
   var COMMAND_LINE = /(^|[.:])cmdline\.|^(control:)?script$/;
@@ -103,6 +114,8 @@
     var outer = deniedId(cmd, app);
     if (outer) return outer;
     var c = String(cmd == null ? "" : cmd).trim().toLowerCase();
+    var how = appParams(c, params && typeof params === "object" && !Array.isArray(params) ? params : {}, app);
+    if (how) return how;
     if (params && typeof params === "object" && !Array.isArray(params)) {
       var word = function (v) { return String(v).toLowerCase(); };
       if ((params.discard !== undefined && params.discard !== false && params.discard !== null) || word(params.action) === "discard" || word(params.option) === "discard") return c + " with discard";
@@ -852,6 +865,152 @@
     };
   }
   for (var hostedName in CRAFT_HOSTED) adapters[hostedName] = hostedAdapter(hostedName);
+
+  /* ---------------- SolidCraft ----------------
+   * A community app by Tangency Labs, not the ArtCraft team. Its official web build
+   * installs window.solidcraft = { request, execute, commands, inspect } over the desktop
+   * control channel (docs/browser-api.md and docs/control-protocol.md in
+   * tangency-labs/solidcraft). Requests are answered between frames: keep the tab visible.
+   *
+   * Files: the API answers with a byte count, not the bytes. What the app writes under
+   * /downloads/ it hands to the browser as an ordinary download (a blob link it clicks), so
+   * on this page that click is watched: the file is kept for get_file / send_file, and the
+   * download goes ahead as before, except for the ones the adapter itself asked for.
+   * put_file drops the file on the page, as a person would, always into a tab of its own. */
+  var solidFiles = [], solidWaiting = [];
+  function watchSolidDownloads() {
+    var blobs = new Map(), create = URL.createObjectURL, revoke = URL.revokeObjectURL, click = HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = function (b) { var u = create.call(URL, b); if (b instanceof Blob) blobs.set(u, b); return u; };
+    URL.revokeObjectURL = function (u) { blobs.delete(u); return revoke.call(URL, u); };
+    HTMLAnchorElement.prototype.click = function () {
+      var blob = this.download && blobs.get(this.href), name = this.download;
+      if (blob) {
+        for (var i = 0; i < solidWaiting.length; i++) {
+          if (solidWaiting[i].name === name) { solidWaiting.splice(i, 1)[0].resolve(blob); return; }
+        }
+        solidFiles = solidFiles.filter(function (f) { return f.path !== name; });
+        solidFiles.unshift({ path: name, size: blob.size, kind: "download", savedAt: new Date().toISOString(), blob: blob });
+        solidFiles = solidFiles.slice(0, 20);
+      }
+      return click.call(this);
+    };
+  }
+  if (PAGE_APP === "solidcraft") watchSolidDownloads();
+
+  function blobBytes(blob) { return blob.arrayBuffer().then(function (b) { return new Uint8Array(b); }); }
+  /* Run something that makes the app download `name`, and take the bytes instead. */
+  function solidCapture(name, run) {
+    var entry = { name: name }, timer;
+    var got = new Promise(function (resolve, reject) {
+      entry.resolve = resolve;
+      timer = setTimeout(function () { reject(new Error("SolidCraft wrote " + name + " but didn't hand it over (is the tab visible?)")); }, 15000);
+    });
+    solidWaiting.push(entry);
+    var end = function () {
+      clearTimeout(timer);
+      solidWaiting = solidWaiting.filter(function (w) { return w !== entry; });
+    };
+    return Promise.race([got, Promise.resolve().then(run).then(function () { return got; })])
+      .then(blobBytes).then(function (b) { end(); return b; }, function (e) { end(); throw e; });
+  }
+  var SOLID_OPEN = /\.(sc|scprt|scasm|scdwg|solidcraft|step|stp|iges|igs|stl|3mf|obj|ply|glb|gltf|dxf|svg|3dm|fcstd)$/i;
+  var SOLID_DESIGN = /\.(sc|scprt|scasm|scdwg|solidcraft)$/i;
+  var SOLID_EXPORT = /\.(step|stl|3mf|obj|glb)$/i;
+  var SOLID_CONTROL = /^(ui\.(inspect|set|start|click|drag|move|key|text|scroll|screenshot|handles|view|camera|home|selection|pick|dialogInput|editFeature|editFolder|confirm|messages|operations|capture|recover|documents|menu|menuPick|triad|resize|prefs|help|window|library|worldToScreen|sketchToScreen|describe|intent|rename|at|file|shortcut|selectOther|agent_cursor|render)|engine\.(execute|script|batch|commands)|document\.(revision|selection|inspect|export|saved))$/;
+  var solidShot = 0;
+  adapters.solidcraft = {
+    app: "solidcraft",
+    versions: ["0.70"],
+    detect: function () { return PAGE_APP === "solidcraft" && typeof window.solidcraft === "object" && typeof window.solidcraft.request === "function"; },
+    readOnlyCommands: ["ui.inspect", "ui.handles", "ui.selection", "ui.pick", "ui.operations", "ui.describe", "document.inspect", "document.revision",
+      "document.selection", "document.list", "engine.commands", "selection.get"],
+    listCommands: function (filter) {
+      return window.solidcraft.commands().then(function (cmds) {
+        var f = (filter || "").toLowerCase();
+        // 1,200+ commands with long parameter notes: ids alone unless filtered.
+        if (!f) return { commands: cmds.map(function (c) { return c.id; }), note: "ids only; pass a filter (such as solid.extrude or sketch) for labels, parameters and whether each can run now" };
+        return cmds.filter(function (c) { return (c.id + " " + c.label).toLowerCase().indexOf(f) !== -1; })
+          .map(function (c) { return { id: c.id, label: c.label, params: c.params, enabled: c.enabled, disabled_reason: c.disabled_reason || undefined }; });
+      });
+    },
+    runCommand: function (command, params) {
+      params = params || {};
+      if (/^control:/.test(command)) return window.solidcraft.request(command.slice(8), params);
+      return SOLID_CONTROL.test(command) ? window.solidcraft.request(command, params) : window.solidcraft.execute(command, params);
+    },
+    inspect: function () {
+      return Promise.all([window.solidcraft.inspect({ timeline: "summary" }), window.solidcraft.request("ui.inspect"), window.solidcraft.execute("document.list")]).then(function (r) {
+        var ui = r[1] || {}, tabs = r[2] || {};
+        return {
+          document: r[0], designs: tabs.documents, startPageOpen: tabs.start_page,
+          ui: { dialog: ui.dialog, status: ui.status, tool: ui.tool, file_busy: ui.file_busy },
+          exportNote: "get_file or send_file with a name ending .step, .stl, .3mf, .obj, .glb or .json (the editable design) that isn't in list_files returns the open design",
+          notes: "file.new and doc.open need new_tab: true. If startPageOpen is true, run ui.home {\"open\": false} to see the design."
+        };
+      });
+    },
+    image: function () {
+      var name = "craft-relay-view-" + (++solidShot) + ".png";
+      return solidCapture(name, function () { return window.solidcraft.request("ui.screenshot", { path: "/downloads/" + name }); })
+        .then(function (bytes) { return { mime: "image/png", base64: toBase64(bytes) }; });
+    },
+    listFiles: function () {
+      return solidFiles.map(function (f) { return { path: f.path, size: f.size, kind: f.kind, savedAt: f.savedAt }; });
+    },
+    file: function (path) {
+      var name = String(path || "").split(/[\\/]/).pop();
+      for (var i = 0; i < solidFiles.length; i++) if (solidFiles[i].path === path || solidFiles[i].path === name) return blobBytes(solidFiles[i].blob);
+      if (/\.json$/i.test(name)) return window.solidcraft.request("document.export").then(function (d) { return new TextEncoder().encode(d.text); });
+      if (SOLID_EXPORT.test(name)) return solidCapture(name, function () { return window.solidcraft.execute("file.export", { path: "/downloads/" + name }); });
+      return Promise.reject(new Error(path + ": not in the file table (export it first with a path under /downloads/, or ask for a .step, .stl, .3mf, .obj, .glb or .json name)"));
+    },
+    sendFile: function (path, url, method) {
+      var self = this;
+      return uploadBytes(function (p) { return self.file(p); }, path, url, method);
+    },
+    importFile: function (args) {
+      var name = args.name || (args.url ? decodeURIComponent(args.url.split(/[?#]/)[0].split("/").pop()) : "") || "file";
+      if (!SOLID_OPEN.test(name)) return Promise.reject(new Error(name + ": not a file type SolidCraft opens here"));
+      var bytes = !args.url ? Promise.resolve().then(function () { return fromBase64(args.base64); }) :
+        fetch(args.url, { mode: "cors" }).then(function (resp) {
+          if (!resp.ok) throw new Error(args.url + ": HTTP " + resp.status);
+          return resp.arrayBuffer();
+        });
+      var api = window.solidcraft, path = "/upload/" + name, design = SOLID_DESIGN.test(name);
+      var drop = function (b) {
+        var data = new DataTransfer(), canvas = document.getElementById("solidcraft_canvas");
+        data.items.add(new File([b], name));
+        ["dragover", "drop"].forEach(function (type) {
+          canvas.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }));
+        });
+      };
+      return bytes.then(function (b) {
+        var done = { ok: true, opened: name, path: path, bytes: b.byteLength,
+          note: "opened in a design tab of its own; the file is at " + path + " until the page is reloaded (file.insert_step or file.insert_mesh with that path adds it to another design)" };
+        // A dropped design opens in a tab of its own.
+        if (design) { drop(b); return done; }
+        // Any other file would join the design shown, or wait in a window for a person to choose
+        // import options. So: an empty tab first, then the drop, which also puts the file where
+        // commands can read it; if it is waiting, close that window and open the file by command.
+        var until = Date.now() + 15000;
+        var settle = function () {
+          return new Promise(function (r) { setTimeout(r, 250); }).then(function () { return api.request("ui.inspect"); }).then(function (ui) {
+            if (ui.file_busy) return settle();
+            return api.inspect({ timeline: "summary" }).then(function (d) {
+              if ((d.timeline || []).length || (d.bodies || []).length || (d.sketches || []).length) return done;
+              return api.request("ui.key", { key: "Escape" }).then(function () { return api.execute("doc.open", { path: path }); }).then(function () {
+                return api.request("ui.key", { key: "Escape" });
+              }).then(function () { return done; }, function (e) {
+                if (Date.now() < until && /no such file/i.test(String(e && e.message))) return settle();
+                throw e;
+              });
+            });
+          });
+        };
+        return api.execute("file.new", { name: name.replace(/\.[^.]+$/, ""), new_tab: true }).then(function () { drop(b); return settle(); });
+      });
+    }
+  };
 
   window.CraftRelayDenied = denied;
 })();

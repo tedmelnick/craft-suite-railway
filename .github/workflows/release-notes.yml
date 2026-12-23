@@ -32,6 +32,8 @@ jobs:
               *-main-*)
                 src=$(grep -oE 'storytold/[a-z-]+@[0-9a-f]+' <<<"$body" | head -1 || true)
                 notes="Web build of ${src:-storytold/$app} (unreleased upstream main, which already included the in-page Claude API), built from unmodified source by .github/workflows/build-craft-web.yml. Not an official ArtCraft release. $ind" ;;
+              solidcraft-*)
+                notes="Unmodified copy of the official tangency-labs/${app} ${tag##*-} web release, mirrored by .github/workflows/build-craft-web.yml. A community app, not by the ArtCraft team; its name, logo and icons stay under its own brand licence. $ind" ;;
               *)
                 ver=${tag##*-web-}; ver=${ver##*-}
                 notes="Unmodified copy of the ArtCraft team's official storytold/${app} ${ver} web release, mirrored by .github/workflows/build-craft-web.yml. $ind" ;;

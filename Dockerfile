@@ -25,6 +25,9 @@ ARG FIGCRAFT_VERSION=0.19.0
 ARG MATERIALCRAFT_VERSION=0.1.3-main-agent-fonts-nobrand
 ARG TEXTURECRAFT_VERSION=0.3.1-main-agent-fonts-nobrand
 ARG WORDCRAFT_VERSION=0.19.1
+# A community app by Tangency Labs (tangency-labs/solidcraft), not the ArtCraft team: its fetch
+# line below names the owner. Its official release has window.solidcraft.
+ARG SOLIDCRAFT_VERSION=0.70.0
 # The PhotoCraft web build that ships the in-page agent API (window.photocraft) is built here
 # from the ArtCraft team's public source (commit 0c72d95) plus docs/photocraft-agent-api.patch,
 # with the ArtCraft name removed from the interface (a "patchfile" entry in
@@ -42,6 +45,7 @@ ARG FILMCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/do
 ARG CRAFT_ANYTHING_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/craft-anything-web-0.3.0-v0.3.0/craft-anything-web-0.3.0.zip"
 ARG GRIDCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/gridcraft-web-0.20.0-v0.20.0/gridcraft-web-0.20.0.zip"
 ARG WORDCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/wordcraft-web-0.19.1-v0.19.1/wordcraft-web-0.19.1.zip"
+ARG SOLIDCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/solidcraft-web-0.70.0-v0.70.0/solidcraft-web-0.70.0.zip"
 ARG FIGCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/figcraft-web-0.19.0-v0.19.0/figcraft-web-0.19.0.zip"
 ARG DECKCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/deckcraft-web-0.18.1-v0.18.1/deckcraft-web-0.18.1.zip"
 ARG SOUNDCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/soundcraft-web-0.21.0-v0.21.0/soundcraft-web-0.21.0.zip"
@@ -77,15 +81,16 @@ ARG FIGCRAFT_SHA256=db0ac66af79f44a65d6f797d9687b82f0318f1d8d0e82f0ed6902d487465
 ARG MATERIALCRAFT_SHA256=21780181a35e036c14604a421a4420bb68c724bdc8ab260caba4123ee50f7db7
 ARG TEXTURECRAFT_SHA256=ee20bcf556733cb3e677f04888ed6ffbff653c385172d9e8f8bf319842f5a3a3
 ARG WORDCRAFT_SHA256=4124c4979e85619f00c12129b87164c841befeffafd752ab07cfe6ddc02a051a
+ARG SOLIDCRAFT_SHA256=8169939c56a73eb402a2c26e2c24f401381677247ccf441db238fad8417b860d
 
 RUN apk add --no-cache curl unzip gzip
 WORKDIR /site
 
 RUN set -eux; \
     fetch() { \
-      repo="$1"; ver="$2"; override="${3:-}"; sha="${4:-}"; \
+      repo="$1"; ver="$2"; override="${3:-}"; sha="${4:-}"; owner="${5:-storytold}"; \
       [ -n "$sha" ] || { echo "no SHA-256 pinned for ${repo}"; exit 1; }; \
-      upstream="https://github.com/storytold/${repo}/releases/download/v${ver}/${repo}-web-${ver}.zip"; \
+      upstream="https://github.com/${owner}/${repo}/releases/download/v${ver}/${repo}-web-${ver}.zip"; \
       url="${override:-$upstream}"; alt="$url"; \
       case "$override" in */${repo}-web-${ver}-v${ver}/*) alt="$upstream";; esac; \
       n=0; \
@@ -115,6 +120,7 @@ RUN set -eux; \
     fetch materialcraft  "${MATERIALCRAFT_VERSION}" "${MATERIALCRAFT_URL}" "${MATERIALCRAFT_SHA256}"; \
     fetch texturecraft   "${TEXTURECRAFT_VERSION}" "${TEXTURECRAFT_URL}" "${TEXTURECRAFT_SHA256}"; \
     fetch wordcraft      "${WORDCRAFT_VERSION}" "${WORDCRAFT_URL}" "${WORDCRAFT_SHA256}"; \
+    fetch solidcraft     "${SOLIDCRAFT_VERSION}" "${SOLIDCRAFT_URL}" "${SOLIDCRAFT_SHA256}" tangency-labs; \
     { printf '{'; cat /tmp/versions.part; printf '}\n'; } > /site/versions.json; \
     rm /tmp/versions.part
 
@@ -124,10 +130,20 @@ RUN set -eux; \
 # which resolves against the page origin through nginx's /relay/ proxy.
 ARG RELAY_URL="/relay"
 COPY bridge/ /site/bridge/
+# SolidCraft's offline worker (sw.js, build.json) lists its files by SHA-256 and gives up when
+# index.html isn't the listed one, so after the tags go in, both get the new hash and size, and
+# the build a new name (cloudflare/build_site.py does the same).
 RUN printf 'window.CRAFT_RELAY = { url: "%s" };\n' "$RELAY_URL" > /site/bridge/config.js && \
+    old=$(sha256sum /site/solidcraft/index.html | cut -d' ' -f1) && osize=$(stat -c %s /site/solidcraft/index.html) && \
     for f in /site/*/index.html; do \
       grep -q 'bridge/loader.js' "$f" || \
       sed -i 's#</body>#<script src="/bridge/config.js"></script><script src="/bridge/adapters.js"></script><script src="/bridge/loader.js" defer></script></body>#' "$f"; \
+    done && \
+    cd /site/solidcraft && new=$(sha256sum index.html | cut -d' ' -f1) && nsize=$(stat -c %s index.html) && \
+    ver=$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' build.json) && [ -n "$ver" ] && \
+    for f in sw.js build.json; do \
+      grep -q "\"sha256\":\"$old\",\"size\":$osize" "$f" && grep -q "\"$ver\"" "$f" || { echo "solidcraft/$f doesn't list index.html as expected"; exit 1; }; \
+      sed -i "s/\"sha256\":\"$old\",\"size\":$osize/\"sha256\":\"$new\",\"size\":$nsize/; s/\"$ver\"/\"$ver-$(echo "$new" | cut -c1-8)\"/" "$f"; \
     done
 
 # Precompress the heavy payloads once at build time; nginx serves the .gz

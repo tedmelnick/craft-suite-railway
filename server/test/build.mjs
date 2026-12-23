@@ -15,10 +15,13 @@ function ok(name, cond, extra = "") {
 
 const docker = root("Dockerfile");
 const args = Object.fromEntries([...docker.matchAll(/^ARG ([A-Z0-9_]+)="?([^"\n]*)"?$/gm)].map((m) => [m[1], m[2]]));
-const fetches = [...docker.matchAll(/^\s+fetch ([a-z-]+)\s+"\$\{(\w+)\}" "\$\{(\w+)\}"(?: "\$\{(\w+)\}")?/gm)];
-ok("Dockerfile fetches 16 apps", fetches.length === 16, String(fetches.length));
+const fetches = [...docker.matchAll(/^\s+fetch ([a-z-]+)\s+"\$\{(\w+)\}" "\$\{(\w+)\}"(?: "\$\{(\w+)\}")?(?: ([\w-]+))?;/gm)];
+ok("Dockerfile fetches 17 apps", fetches.length === 17, String(fetches.length));
 const unpinned = fetches.filter((m) => !m[4] || !/^[0-9a-f]{64}$/.test(args[m[4]] ?? "")).map((m) => m[1]);
 ok("every app zip has a SHA-256 pinned", unpinned.length === 0, unpinned.join(", "));
+const mirrors = JSON.parse(root(".github/craft-web-builds.json"));
+ok("a community app names the same owner in the Dockerfile and in craft-web-builds.json",
+  fetches.every((m) => (mirrors.find((b) => b.app === m[1])?.owner ?? "storytold") === (m[5] ?? "storytold")) && fetches.some((m) => m[5] === "tangency-labs"));
 ok("the fetch step checks the SHA-256", /sha256sum -c -/.test(docker) && /no SHA-256 pinned/.test(docker));
 
 const wfDir = fileURLToPath(new URL("../../.github/workflows/", import.meta.url));

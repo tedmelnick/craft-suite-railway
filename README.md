@@ -1,4 +1,4 @@
-# Craft Suite: 16 open-source creative apps in your browser, with Claude
+# Craft Suite: 17 open-source creative apps in your browser, with Claude
 
 > **Credit:** Craft Suite was created by **Derek Cheung**
 > ([derekcheungsa/craft-suite-railway](https://github.com/derekcheungsa/craft-suite-railway),
@@ -6,8 +6,9 @@
 > His original served six apps and let Claude drive them through a relay. This fork builds on
 > that work; see [What's different in this fork](#whats-different-in-this-fork).
 
-One site that serves the browser (WebAssembly) builds of 16 open-source apps by the
-ArtCraft team ([storytold](https://github.com/storytold) on GitHub), plus a small relay
+One site that serves the browser (WebAssembly) builds of 17 open-source apps, 16 by the
+ArtCraft team ([storytold](https://github.com/storytold) on GitHub) and one community app,
+SolidCraft by [Tangency Labs](https://github.com/tangency-labs), plus a small relay
 that lets Claude work in them. A main page groups the apps, and a guide at `/guide/`
 explains how to use them.
 
@@ -23,11 +24,13 @@ explains how to use them.
 | | [EffectCraft](https://github.com/storytold/effectcraft) | After Effects | yes |
 | | [SoundCraft](https://github.com/storytold/soundcraft) | a DAW | yes |
 | | [AniCraft](https://github.com/storytold/anicraft) | Animate | coming soon (no browser build yet) |
+| | [LoopCraft](https://github.com/storytold/loopcraft) | | coming soon (no stable release yet) |
 | Documents & Office | [WordCraft](https://github.com/storytold/wordcraft) | Word | yes |
 | | [GridCraft](https://github.com/storytold/gridcraft) | Excel | yes |
 | | [DeckCraft](https://github.com/storytold/deckcraft) | PowerPoint | yes |
 | | [PdfCraft](https://github.com/storytold/pdfcraft) | Acrobat | yes |
 | 3D & CAD | [CADCraft](https://github.com/storytold/cadcraft) | AutoCAD | yes |
+| | [SolidCraft](https://github.com/tangency-labs/solidcraft) (community app by Tangency Labs) | Fusion | yes |
 | | [MaterialCraft](https://github.com/storytold/materialcraft) | Substance Designer | yes |
 | | [TextureCraft](https://github.com/storytold/texturecraft) | Substance Painter | yes |
 | Experimental | [Craft Anything](https://github.com/storytold/craft-anything) | | no |
@@ -41,8 +44,8 @@ or Edge is recommended (WebGPU).
 
 Compared with Derek's original (commit `f1420e8`, October 2026):
 
-- **Ten more apps** (six to 16), plus "coming soon" cards for AniCraft and StencilCraft.
-- **Claude control for 15 of the 16.** The newer official releases include their own
+- **Eleven more apps** (six to 17), plus "coming soon" cards for AniCraft, StencilCraft and LoopCraft.
+- **Claude control for 16 of the 17.** The newer official releases include their own
   in-page Claude API; DesignCraft, MaterialCraft and TextureCraft are built
   here from upstream source with a small patch that adds one (see "Builds" below).
 - **Official releases** wherever they exist, kept as copies in this repo's GitHub
@@ -66,6 +69,12 @@ Cloudflare build read.
   copied from upstream releases into this repo's releases by
   `.github/workflows/build-craft-web.yml` (entries marked `"mirror": true` in
   `.github/craft-web-builds.json`).
+- **Official release of a community app:** SolidCraft, by Tangency Labs, copied the same way
+  (`"owner": "tangency-labs"`). Like every app page, its page gets the bridge script tags when the
+  site is built. It also has an offline worker that checks each file's SHA-256, so
+  `cloudflare/build_site.py` and the `Dockerfile` list the page as served. Its engine is one 278 MB
+  file (about 96 MB compressed); Wrangler uploads files of up to 300 MiB to R2, so check the size
+  before updating it.
 - **Built here, modified, with the ArtCraft name removed:** DesignCraft, MaterialCraft,
   TextureCraft and PhotoCraft. Each is built from the ArtCraft team's public
   source at a pinned commit, plus a small patch that adds the in-page Claude API (patches in
@@ -151,6 +160,9 @@ fetches). Each app's adapter is in `bridge/adapters.js`.
 `send_file` export the open document when a name ends `.png` or `.svg` (VectorCraft), `.png`
 (FigCraft, the current page) or `.pptx` (DeckCraft) and `list_files` doesn't already show it.
 
+In SolidCraft a name ending `.step`, `.stl`, `.3mf`, `.obj`, `.glb` or `.json` (the editable
+design) exports the open design, and whatever it saves as a download is listed too.
+
 **Moving files between apps (the shelf).** Every app is served from the same address,
 so their tabs share one browser store. `send_file` with url `https://shelf/<name>` puts
 a file on the shelf; `put_file` with that url in another tab imports it; `list_files`
@@ -161,7 +173,8 @@ conversation.
 the tab visible; in a hidden tab, commands wait until the relay's 20-second timeout.
 
 **Safety:** token-protected MCP; origin-checked, token-gated bridge connections; a
-denylist of commands that quit, close, revert or lose work for good, also when they are inside
+denylist of commands that quit, close, revert or lose work for good (or, in SolidCraft, send the
+model to an outside company), also when they are inside
 a batch, menu, macro or script (deletes you can undo are allowed; raw clicks and key presses
 can't be checked, so use read-only mode to block those); a read-only switch and Disconnect in the page; 10
 calls a second, 20-second timeout, at most 20 tabs (MAX_TABS; a reloaded tab reuses its slot); no parameters or images in relay
@@ -176,7 +189,9 @@ The relay's original design is Derek Cheung's: see `PRD.md` and
 - **Craft Suite** was created by Derek Cheung and is dual licensed MIT / Apache-2.0, as
   is this fork (see License below). Derek added the same licences to his repository on
   Nov 20, 2026; the changes in this fork are by Ted Melnick.
-- **The apps** are by the ArtCraft team (storytold), MIT / Apache-2.0. This is an
+- **SolidCraft** is by Tangency Labs, MIT / Apache-2.0. Its name, logo and icons are under the
+  SolidCraft Brand Licence, so its card here shows a letter instead of the logo.
+- **The other apps** are by the ArtCraft team (storytold), MIT / Apache-2.0. This is an
   independent community project, not made, sponsored or endorsed by the ArtCraft team.
   The four builds listed under "Built here" above are modified to add Claude control and
   show no ArtCraft name or logo except the credit "Based on <App> by the ArtCraft team".

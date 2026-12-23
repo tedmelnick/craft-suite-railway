@@ -14,7 +14,8 @@
 # Every "patch" entry is then run through .github/craft-web-patches/debrand.py, which removes the
 # ArtCraft name and mark from the interface (the brand licence doesn't allow modified builds to
 # carry them) and leaves the plain-text credit "Based on <App> by the ArtCraft team".
-# An entry with "mirror": true copies upstream's own release zip (ref = its tag) unchanged.
+# An entry with "mirror": true copies upstream's own release zip (ref = its tag) unchanged;
+# "owner" names the GitHub account of a community app that isn't storytold's (SolidCraft).
 #
 # Three jobs, so that no job both runs code from outside this repo and can write to it:
 #   plan     decides what is missing (this repo's files and release list only)
@@ -204,8 +205,9 @@ jobs:
         if: matrix.mirror
         env:
           SRC_URL: ${{ matrix.url }}
+          OWNER: ${{ matrix.owner || 'storytold' }}
         run: |
-          url="${SRC_URL:-https://github.com/storytold/${APP}/releases/download/${REF}/${APP}-web-${LABEL}.zip}"
+          url="${SRC_URL:-https://github.com/${OWNER}/${APP}/releases/download/${REF}/${APP}-web-${LABEL}.zip}"
           for i in $(seq 1 60); do
             if curl -fsSL --connect-timeout 30 --max-time 600 -o "${APP}-web-${LABEL}.zip" "$url"; then break; fi
             echo "attempt $i failed; retrying in 30 s"; sleep 30
@@ -250,6 +252,7 @@ jobs:
           SRC_URL: ${{ matrix.url }}
           MIRROR: ${{ matrix.mirror }}
           PATCHED: ${{ matrix.patch }}
+          OWNER: ${{ matrix.owner || 'storytold' }}
         run: |
           asset="zip/${APP}-web-${LABEL}.zip"
           [ "$(ls -A zip)" = "${APP}-web-${LABEL}.zip" ] && [ -f "$asset" ] && [ ! -L "$asset" ] || { echo "expected exactly one file, $asset"; exit 1; }
@@ -258,6 +261,8 @@ jobs:
           ind="Craft Suite is an independent community project, not made, sponsored or endorsed by the ArtCraft team."
           if [ -n "$SRC_URL" ]; then
             notes="Copy of $SRC_URL, kept here so the site doesn't depend on another repository. That build is modified (it adds an in-page Claude API), so it is not an official ArtCraft release. $ind"
+          elif [ "$MIRROR" = "true" ] && [ "$OWNER" != storytold ]; then
+            notes="Unmodified copy of the official ${OWNER}/${APP} ${REF} web release, mirrored by .github/workflows/build-craft-web.yml. A community app, not by the ArtCraft team; its name, logo and icons stay under its own brand licence. $ind"
           elif [ "$MIRROR" = "true" ]; then
             notes="Unmodified copy of the ArtCraft team's official storytold/${APP} ${REF} web release, mirrored by .github/workflows/build-craft-web.yml. $ind"
           elif [ "$PATCHED" != "true" ]; then

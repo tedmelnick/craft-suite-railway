@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the Craft Suite site into a folder, the same way the Dockerfile does.
 
-Reads every `fetch <app> "${<APP>_VERSION}" ["${<APP>_URL}"]` line and the ARG
+Reads every `fetch <app> "${<APP>_VERSION}" ["${<APP>_URL}" ...]` line and the ARG
 defaults from ../Dockerfile, so Railway and Cloudflare always serve the same
 app versions. Then copies portal/ and bridge/, injects the bridge script tags
 into each app's index.html, writes versions.json and adds a .gz copy of the
@@ -31,12 +31,12 @@ def apps_from_dockerfile():
     text = open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8").read()
     args = dict(re.findall(r'^ARG ([A-Z0-9_]+)="?([^"\n]*)"?$', text, re.M))
     apps = []
-    for app, ver_arg, url_arg, sha_arg in re.findall(
-            r'^\s+fetch ([a-z-]+)\s+"\$\{(\w+)\}"(?: "\$\{(\w+)\}")?(?: "\$\{(\w+)\}")?', text, re.M):
+    for app, ver_arg, url_arg, sha_arg, owner in re.findall(
+            r'^\s+fetch ([a-z-]+)\s+"\$\{(\w+)\}"(?: "\$\{(\w+)\}")?(?: "\$\{(\w+)\}")?(?: ([\w-]+))?;', text, re.M):
         sha = args.get(sha_arg, "") if sha_arg else ""
         if not re.fullmatch(r"[0-9a-f]{64}", sha):
             sys.exit(f"no SHA-256 pinned for {app} in the Dockerfile")
-        apps.append((app, args[ver_arg], args.get(url_arg, "") if url_arg else "", sha))
+        apps.append((app, args[ver_arg], args.get(url_arg, "") if url_arg else "", sha, owner or "storytold"))
     relay_url = args.get("RELAY_URL", "/relay")
     return apps, relay_url
 
@@ -55,6 +55,27 @@ def download(urls, dest):
     sys.exit(f"could not download {urls[0]}")
 
 
+def stamp_offline_worker(folder, before):
+    """An app with an offline worker (SolidCraft) lists its files by SHA-256 in sw.js and
+    build.json, and the worker gives up when index.html isn't the listed one. Our bridge tags
+    change that page, so list the page we serve, under a build name of its own. The name also
+    covers split_assets.py: the worker keeps the page together with its headers, and a new
+    Content-Security-Policy must reach returning visitors."""
+    page = open(os.path.join(folder, "index.html"), "rb").read()
+    policy = open(os.path.join(ROOT, "cloudflare", "split_assets.py"), "rb").read().replace(b"\r\n", b"\n")
+    build = json.load(open(os.path.join(folder, "build.json"), encoding="utf-8"))["version"]
+    entry = '"sha256":"%s","size":%d'
+    old, new = (entry % (hashlib.sha256(p).hexdigest(), len(p)) for p in (before, page))
+    name = f"{build}-{hashlib.sha256(page + policy).hexdigest()[:8]}"
+    for f in ("sw.js", "build.json"):
+        p = os.path.join(folder, f)
+        text = open(p, encoding="utf-8", newline="").read()
+        if text.count(old) != 1 or text.count(f'"{build}"') != 1:
+            sys.exit(f"{p}: doesn't list index.html as expected; check the app's offline worker")
+        with open(p, "w", encoding="utf-8", newline="") as out:
+            out.write(text.replace(old, new).replace(f'"{build}"', f'"{name}"'))
+
+
 def main():
     out = os.path.abspath(sys.argv[1])
     if os.path.exists(out):
@@ -63,8 +84,8 @@ def main():
     apps, relay_url = apps_from_dockerfile()
     versions = {}
     with tempfile.TemporaryDirectory() as tmp:
-        for app, ver, override, sha in apps:
-            upstream = f"https://github.com/storytold/{app}/releases/download/v{ver}/{app}-web-{ver}.zip"
+        for app, ver, override, sha, owner in apps:
+            upstream = f"https://github.com/{owner}/{app}/releases/download/v{ver}/{app}-web-{ver}.zip"
             urls = [override or upstream]
             if override and f"/{app}-web-{ver}-v{ver}/" in override:
                 urls.append(upstream)  # a mirror of an upstream release: either copy will do
@@ -86,9 +107,13 @@ def main():
         f.write(f'window.CRAFT_RELAY = {{ url: "{relay_url}" }};\n')
     for app, *_ in apps:
         idx = os.path.join(out, app, "index.html")
-        html = open(idx, encoding="utf-8").read()
+        before = open(idx, "rb").read()
+        html = before.decode("utf-8")
         if "bridge/loader.js" not in html:
-            open(idx, "w", encoding="utf-8").write(html.replace("</body>", BRIDGE_TAGS, 1))
+            with open(idx, "w", encoding="utf-8", newline="") as f:
+                f.write(html.replace("</body>", BRIDGE_TAGS, 1))
+        if os.path.exists(os.path.join(out, app, "sw.js")) and os.path.exists(os.path.join(out, app, "build.json")):
+            stamp_offline_worker(os.path.join(out, app), before)
     shutil.copytree(os.path.join(ROOT, "portal"), out, dirs_exist_ok=True)
 
     for dirpath, _, files in os.walk(out):

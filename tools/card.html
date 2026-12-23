@@ -7,17 +7,17 @@ body{width:1200px;height:630px;background:#14151a;color:#e8e9ee;font-family:syst
 h1{font-family:Archivo;font-weight:620;font-stretch:118%;font-size:104px;letter-spacing:-.035em;line-height:1}
 h1 span{color:#b7aefb}
 .sub{font-size:30px;color:#9a9daa;margin-top:14px}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:40px}
-.app{background:#1d1f27;border:1px solid #2a2d38;border-radius:14px;padding:17px 20px;font-family:Archivo;font-weight:620;font-stretch:118%;font-size:25px;letter-spacing:-.03em;color:#f2f1ee;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:38px}
+.app{background:#1d1f27;border:1px solid #2a2d38;border-radius:14px;padding:18px 14px;text-align:center;font-family:Archivo;font-weight:620;font-stretch:118%;font-size:21px;letter-spacing:-.03em;color:#f2f1ee;white-space:nowrap}
 .foot{position:absolute;left:72px;right:72px;bottom:34px;display:flex;justify-content:space-between;font-size:20px;color:#9a9daa}
 .foot b{color:#e8e9ee;font-weight:600}
 </style></head><body><div class="glow"></div><div class="wrap">
 <h1>Craft <span>Suite</span></h1>
-<div class="sub">16 free creative apps that run in your browser &mdash; no install, no account.</div>
+<div class="sub">17 free creative apps that run in your browser &mdash; no install, no account.</div>
 <div class="grid" id="g"></div></div>
 <div class="foot"><span><b>Your files never leave your device</b> &nbsp;·&nbsp; most apps work with Claude</span><span>Independent community project</span></div>
 <script>
-const A=[["Photo","#7FB0FF"],["Light","#FFC14D"],["Vector","#FF8A70"],["Fig","#4FE8B6"],["Design","#A6E04A"],["Film","#B69CFF"],["Effect","#FF7AB8"],["Sound","#5FD0EE"],["Word","#8EA2FF"],["Grid","#4FD68A"],["Deck","#FFA060"],["Pdf","#F23A62"],["CAD","#7CC8FF"],["Material","#63C5D3"],["Texture","#E58A4E"]];
+const A=[["Photo","#7FB0FF"],["Light","#FFC14D"],["Vector","#FF8A70"],["Fig","#4FE8B6"],["Design","#A6E04A"],["Film","#B69CFF"],["Effect","#FF7AB8"],["Sound","#5FD0EE"],["Word","#8EA2FF"],["Grid","#4FD68A"],["Deck","#FFA060"],["Pdf","#F23A62"],["CAD","#7CC8FF"],["Solid","#8FC9A3"],["Material","#63C5D3"],["Texture","#E58A4E"]];
 let h="";for(const[n,c]of A)h+=`<div class="app">${n}<span style="color:${c}">Craft</span></div>`;
 h+=`<div class="app">Craft Anything</div>`;document.getElementById("g").innerHTML=h;
 </script></body></html>

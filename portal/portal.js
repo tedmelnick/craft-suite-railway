@@ -14,6 +14,7 @@ const APPS = [
   { slug: "deckcraft",   like: "PowerPoint",  desc: "Slide decks: themes, layouts, charts, transitions, .pptx, full-screen presenting." },
   { slug: "soundcraft",  name: "SoundCraft", like: "a DAW", likeNote: "(Digital Audio Workstation)", desc: "Multitrack editing and mixing: plugins, automation, MIDI and notation, video sync, surround up to 9.1.6." },
   { slug: "cadcraft",    name: "CADCraft", like: "AutoCAD", desc: "CAD drafting: command line, object snaps, layers, dimensions, hatches, DXF." },
+  { slug: "solidcraft", like: "Fusion", by: "Tangency Labs", desc: "Parametric 3D CAD: sketches, solids, sheet metal, assemblies, drawings, STEP and STL. A large first download (about 100 MB)." },
   { slug: "materialcraft", like: "Substance Designer", desc: "Node-graph PBR material builder with live 2D/3D preview and map export." },
   { slug: "texturecraft",  like: "Substance Painter",  desc: "3D texture painting: PBR layers, masks, baked mesh maps, smart materials." },
   // No browser release yet: shown as a "coming soon" card until upstream ships a web build.
@@ -21,6 +22,8 @@ const APPS = [
     desc: "2D vector animation: timeline, layers, keyframes, classic and shape tweens, onion skinning." },
   { slug: "stencilcraft", name: "StencilCraft", like: "", soon: true, repo: "https://github.com/storytold/stencilcraft",
     desc: "Stencil and cutting prep for laser, vinyl and blade cutters: kerf compensation, sheet tiling, cut layers." },
+  { slug: "loopcraft", like: "", soon: true, repo: "https://github.com/storytold/loopcraft",
+    desc: "Pattern-based music workstation: step sequencer, playlist, mixer and built-in synths." },
   { slug: "craft-anything", name: "Craft Anything", like: "", desc: "Studies a target, has a coding agent build a new project, and refines it against the original." },
 ];
 // The page groups the apps into these categories, in this order; an app left
@@ -31,11 +34,11 @@ const CATEGORIES = [
     icon: catIcon("0 0 24 24", '<path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/>') },
   { title: "Graphics & Design", apps: ["vectorcraft", "figcraft", "designcraft", "stencilcraft"],
     icon: catIcon("0 0 24 24", '<path d="M12 3l5.5 7.5L12 21 6.5 10.5z"/><path d="M12 21v-7.5"/><circle cx="12" cy="11.6" r="1.6"/>') },
-  { title: "Video & Audio", apps: ["filmcraft", "effectcraft", "soundcraft", "anicraft"],
+  { title: "Video & Audio", apps: ["filmcraft", "effectcraft", "soundcraft", "anicraft", "loopcraft"],
     icon: catIcon("0 0 30 24", '<path d="M2.5 5.5l9.5 6.5-9.5 6.5z"/><path d="M15.5 16v-4a6 6 0 0 1 12 0v4"/><path d="M15.5 12.8h3v5.7h-3zM24.5 12.8h3v5.7h-3z"/>') },
   { title: "Documents & Office", apps: ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"],
     icon: catIcon("0 0 24 24", '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15.5h6M9 9h3"/>') },
-  { title: "3D & CAD", apps: ["cadcraft", "materialcraft", "texturecraft"],
+  { title: "3D & CAD", apps: ["cadcraft", "solidcraft", "materialcraft", "texturecraft"],
     icon: catIcon("0 0 24 24", '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>') },
   { title: "Experimental", apps: ["craft-anything"],
     icon: catIcon("0 0 24 24", '<path d="M9.5 3h5M10.5 3v6L5 19.5a1 1 0 0 0 .9 1.5h12.2a1 1 0 0 0 .9-1.5L13.5 9V3"/><path d="M7.4 15h9.2"/>') },
@@ -49,10 +52,13 @@ const INK = {
   cadcraft: "#7CC8FF", materialcraft: "#63C5D3", texturecraft: "#E58A4E", "craft-anything": "#74AAFF",
   anicraft: "#E9D44A", // not in the launcher yet: the yellow of AniCraft's own icon, lightened
   stencilcraft: "#CF8AE6", // the purple of StencilCraft's own icon, lightened
+  loopcraft: "#B794F6", // the purple of LoopCraft's own icon, lightened
+  solidcraft: "#8FC9A3", // Craft Suite's own choice, not a SolidCraft brand colour
 };
 // Craft Anything's raven icon is an ArtCraft brand asset (not open source), so it isn't
-// bundled here; its card shows the letter badge.
-const NO_ICON = new Set(["craft-anything"]);
+// bundled here; its card shows the letter badge. SolidCraft's icon is under its own brand licence
+// (LICENSE-BRAND in tangency-labs/solidcraft): using it outside the app needs written permission.
+const NO_ICON = new Set(["craft-anything", "solidcraft"]);
 // Apps Claude can drive through the relay (bridge/adapters.js): all but Craft Anything.
 const NO_AGENT = new Set(["craft-anything"]);
 const AGENT_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/></svg>';
@@ -97,6 +103,7 @@ for (const cat of CATEGORIES) {
     (a.soon ? '<span class="ver soon-tag">Coming soon</span>' : '<span class="ver" data-ver="' + a.slug + '"></span>') +
     '</div>' +
     (a.like ? '<div class="like">like ' + a.like + (a.likeNote ? ' <span class="note">' + a.likeNote + '</span>' : '') + '</div>' : '') +
+    (a.by ? '<div class="like">by ' + a.by + ' <span class="note">(community app)</span></div>' : '') +
     '<div class="desc">' + a.desc + '</div>' +
     (a.soon ? '<div class="soon-note">Browser version on the way &middot; <a href="' + a.repo + '" rel="noopener">desktop app</a></div>' : '') +
     (NO_AGENT.has(a.slug) ? '<div class="no-agent"><span class="agent off" aria-hidden="true">' + AGENT_ICON_OFF + '</span>Not available to Claude</div>' : '');

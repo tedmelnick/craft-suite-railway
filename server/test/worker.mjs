@@ -21,7 +21,8 @@ const here = (p) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
 const SECURITY = ["X-Frame-Options", "Referrer-Policy", "Strict-Transport-Security", "X-Content-Type-Options",
   "Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy", "Content-Security-Policy-Report-Only"];
 const missing = (res) => SECURITY.filter((h) => !res.headers.get(h));
-const files = { "photocraft/index.html": "<p>app</p>", "photocraft/index.html.gz": "gz", "photocraft/a_bg.wasm": "wasm", "index.html": "<p>main</p>" };
+const files = { "photocraft/index.html": "<p>app</p>", "photocraft/index.html.gz": "gz", "photocraft/a_bg.wasm": "wasm", "index.html": "<p>main</p>",
+  "solidcraft/solidcraft-web-115cee24b000d1af_bg.wasm": "wasm", "solidcraft/sw.js": "sw", "solidcraft/compute-worker.js": "cw" };
 const SITE = {
   get: async (k) => (k in files ? { body: files[k], httpEtag: '"e"' } : null),
   head: async (k) => (k in files ? {} : null),
@@ -84,6 +85,9 @@ function split(html, extra = {}) {
   }
   return { rules };
 }
+const cached = async (p) => (await ask(p)).headers.get("Cache-Control");
+ok("SolidCraft: only its content-hashed files are cached for a year, never its offline worker",
+  /immutable/.test(await cached("/solidcraft/solidcraft-web-115cee24b000d1af_bg.wasm")) && (await cached("/solidcraft/sw.js")) === "no-cache" && (await cached("/solidcraft/compute-worker.js")) === "no-cache");
 const sha = (s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
 const A = "\n  import x from './a.js';\n  if (1 < 2 && '</p>') x();\n", B = " window.two = 'é'; ";
 const page = (a = A) => `<!doctype html><html><head><script type="module">${a}</script></head><body><p>hi</p><script>${B}</script><script src="/bridge/loader.js" defer></script></body></html>`;

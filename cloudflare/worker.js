@@ -41,8 +41,9 @@ const TYPES = {
 const GZ = new Set(["wasm", "js", "mjs", "html", "htm", "css", "json", "svg", "txt", "webmanifest"]);
 // Apps whose files are not content-hashed: always revalidate (as nginx does).
 const UNHASHED = /^(lightcraft|effectcraft|filmcraft)\//;
-// Apps whose .wasm/.js names carry a content hash: cache for a year.
-const HASHED = /^(photocraft|pdfcraft|vectorcraft|cadcraft|deckcraft|gridcraft|soundcraft|craft-anything|designcraft|figcraft|materialcraft|texturecraft|wordcraft)\/.*\.(wasm|js)$/;
+// Files whose names carry a content hash: cache for a year. (SolidCraft also has an sw.js and
+// a compute-worker.js, whose names never change.)
+const HASHED = /^((photocraft|pdfcraft|vectorcraft|cadcraft|deckcraft|gridcraft|soundcraft|craft-anything|designcraft|figcraft|materialcraft|texturecraft|wordcraft)\/.*|solidcraft\/solidcraft-web-[0-9a-f]+(_bg)?)\.(wasm|js)$/;
 // Files a visitor never needs.
 const HIDDEN = /(^|\/)(\.htaccess|_headers|_redirects|_manifest\.json|[^/]*\.trunk-lock)$/;
 

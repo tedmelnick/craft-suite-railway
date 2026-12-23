@@ -569,7 +569,7 @@
    * relays from before that send none, which counts as 1. This file is served by
    * the site, so it always knows the newest relay. Bump RELAY_LATEST with every
    * relay change; raise RELAY_REQUIRED only when an older relay would actually fail. */
-  var RELAY_LATEST = 6, RELAY_REQUIRED = 1;
+  var RELAY_LATEST = 7, RELAY_REQUIRED = 1;
   var relayEl, fabEl;
   // The dot on the ⦿ button: something in the panel needs the user.
   var flags = {};

@@ -69,7 +69,7 @@ server {
     }
 
     # --- Hashed/immutable app assets: cache forever.
-    location ~ ^/(photocraft|pdfcraft|vectorcraft|cadcraft|deckcraft|gridcraft|soundcraft|craft-anything|designcraft|figcraft|materialcraft|texturecraft|wordcraft)/.*\.(wasm|js)$ {
+    location ~ ^/((photocraft|pdfcraft|vectorcraft|cadcraft|deckcraft|gridcraft|soundcraft|craft-anything|designcraft|figcraft|materialcraft|texturecraft|wordcraft)/.*|solidcraft/solidcraft-web-[0-9a-f]+(_bg)?)\.(wasm|js)$ {
         add_header Cache-Control "public, max-age=31536000, immutable" always;
         add_header Cross-Origin-Opener-Policy "same-origin" always;
         add_header Cross-Origin-Embedder-Policy "require-corp" always;

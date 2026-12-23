@@ -48,7 +48,23 @@ const RULES: RegExp[] = [
 const APP_RULES: Record<string, RegExp> = {
   effectcraft: /(^|[.:])file\.newproject$/,   // replaces the open project, no undo
   texturecraft: /(^|[.:])file\.new$/,         // same
+  // file.open_in_easyprint uploads the model to an outside company; the Assistant can be pointed at
+  // an outside service and told to act without asking; the rest lose saved files or work for good.
+  solidcraft: /(^|[.:])(file\.(open_in_easyprint|trash)|doc\.recovery_discard|document\.import|settings\.profile\.delete)$|(^|[.:])(ui\.agent_chat$|assistant\.)/,
 };
+
+/** SolidCraft: commands that lose work only when asked in a certain way. In its own tab
+ *  (new_tab: true) file.new and doc.open leave the open design alone; otherwise they
+ *  replace it, unsaved changes and undo history included. */
+function appParams(c: string, p: Record<string, unknown>, app: string): string | null {
+  if (app !== "solidcraft") return null;
+  if (/(^|[.:])(file\.new|doc\.open)$/.test(c) && p.new_tab !== true) return `${c} without new_tab: true (it would replace the open design)`;
+  if (/(^|[.:])ui\.(documents|window)$/.test(c)) {
+    if (/^(close|quit)/i.test(String(p.action ?? ""))) return `${c} with ${p.action}`;
+    if (p.answer === "dont_save" || (p.discard_row !== undefined && p.discard_row !== null)) return `${c} without saving`;
+  }
+  return null;
+}
 
 const ID_KEYS = new Set(["command", "commandid", "cmd", "id", "method"]);
 const LIST_KEYS = new Set(["commands", "steps"]);
@@ -79,6 +95,8 @@ export class Denylist {
     const outer = this.check(command, app);
     if (outer) return outer;
     const c = String(command ?? "").trim().toLowerCase();
+    const how = appParams(c, params && typeof params === "object" && !Array.isArray(params) ? params as Record<string, unknown> : {}, app);
+    if (how) return how;
     if (params && typeof params === "object" && !Array.isArray(params)) {
       const p = params as Record<string, unknown>;
       const word = (v: unknown) => String(v).toLowerCase();

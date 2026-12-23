@@ -70,6 +70,22 @@ for (const [c, p] of allowed) {
 }
 
 ok("EffectCraft's file.newProject (replaces the open project) is refused there only", !!relay("file.newProject", {}, "effectcraft") && !!page("file.newProject", {}, "effectcraft") && !relay("file.newProject", {}, "filmcraft"));
+const solidDenied = [
+  ["file.open_in_easyprint", { consent: true }], ["engine.batch", { commands: [{ command: "solid.box" }, { command: "file.open_in_easyprint", params: { consent: true } }] }],
+  ["ui.start", { command: "file.open_in_easyprint" }], ["ui.agent_chat", { permissions: "all" }], ["control:ui.agent_chat", {}], ["assistant.send", { text: "hi" }],
+  ["file.trash", { path: "/opfs/a.sc" }], ["document.import", { text: "{}" }], ["file.revert_saved"], ["app.quit", { force: true }], ["document.close"],
+  ["file.new"], ["file.new", { name: "A" }], ["file.new", { new_tab: "true" }], ["doc.open", { path: "/opfs/a.sc" }], ["engine.execute", { command: "file.new" }],
+  ["engine.script", { commands: [{ command: "doc.open", params: { path: "/opfs/a.sc" } }] }], ["doc.recovery_discard", { all: true }], ["ui.recover", { action: "discard" }],
+  ["ui.documents", { action: "close", force: true }], ["ui.documents", { action: "close_all" }], ["ui.documents", { answer: "dont_save" }], ["ui.window", { action: "close" }],
+];
+for (const [c, p] of solidDenied) ok(`SolidCraft, refused by both: ${show(c, p)}`, !!relay(c, p, "solidcraft") && !!page(c, p, "solidcraft"), `relay ${relay(c, p, "solidcraft")}, page ${page(c, p, "solidcraft")}`);
+const solidAllowed = [
+  ["file.new", { new_tab: true }], ["doc.open", { path: "/opfs/a.sc", new_tab: true }], ["engine.execute", { command: "file.new", params: { new_tab: true } }],
+  ["solid.box", { length: 1 }], ["timeline.delete", { feature: 1 }], ["component.delete"], ["file.export", { path: "/downloads/a.step" }], ["file.save_as", { path: "/opfs/a.sc" }],
+  ["ui.documents", { action: "switch", index: 0 }], ["ui.window", { action: "maximize" }], ["document.export"], ["sketch.group.close"],
+];
+for (const [c, p] of solidAllowed) ok(`SolidCraft, allowed by both: ${show(c, p)}`, relay(c, p, "solidcraft") === null && page(c, p, "solidcraft") === null, `relay ${relay(c, p, "solidcraft")}, page ${page(c, p, "solidcraft")}`);
+ok("the SolidCraft rules leave other apps alone", ["file.new", "doc.open", "document.import"].every((c) => relay(c, {}, "gridcraft") === null && page(c, {}, "gridcraft") === null));
 let deep = { command: "file.close" }; for (let i = 0; i < 60; i++) deep = { a: deep };
 ok("parameters nested too deeply to check are refused", !!relay("x.y", deep) && !!page("x.y", deep));
 ok("DENYLIST adds patterns, inside batches too", !!new Denylist("export.all").checkCall?.("command.batch", { commands: [{ command: "export.all" }] }));
