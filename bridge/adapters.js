@@ -285,7 +285,7 @@
    * relay timeout. */
   adapters.filmcraft = {
     app: "filmcraft",
-    versions: ["0.4", "0.17", "0.20"],
+    versions: ["0.4", "0.17", "0.20", "0.21"],
     detect: function () { return typeof window.filmcraft === "object" && typeof window.filmcraft.execute === "function"; },
     readOnlyCommands: [],
     notReady: function () {
