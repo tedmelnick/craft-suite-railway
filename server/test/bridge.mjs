@@ -50,6 +50,7 @@ async function openPage(relay, { local = {}, session = {} } = {}) {
           return;
         }
         this.onmessage?.({ data: JSON.stringify({ type: "welcome", sessionId: "s1", ...(a >= 2 ? { relayVersion: a } : {}) }) });
+        if (a === 4000) { this.readyState = 3; this.onclose?.({ code: 4000, reason: "replaced" }); }
       }, 1);
     }
     send(x) { this.sent.push(JSON.parse(x)); }
@@ -135,6 +136,14 @@ w2.photocraft = { readFile: async () => new Uint8Array([1]) };
 vm.runInNewContext("0", {});
 await w2.CraftRelayAdapters.photocraft.sendFile("/a.png", "https://up.example/x", "PUT");
 ok("send_file doesn't follow redirects", init?.redirect === "error", JSON.stringify(init));
+
+// The relay handed this tab's slot to a newer connection with the same tab id.
+p = await openPage(() => 4000);
+const firstId = p.sessionStorage.getItem("craftRelayTabId");
+await p.connect("/relay");
+ok("replaced tab: stops instead of fighting for the slot", p.urls.length === 1, String(p.urls.length));
+ok("replaced tab: takes a new tab id", p.sessionStorage.getItem("craftRelayTabId") !== firstId);
+ok("replaced tab: says why", /another tab took over/.test(p.body.textContent));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

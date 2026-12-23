@@ -360,6 +360,16 @@
       dbg("socket closed:", ev.code, ev.reason);
       if (state.ws !== ws) return; // disconnected by the user, or replaced by a newer connection
       state.sessionId = null;
+      if (ev.code === 4000) {
+        // The relay gave this tab id's slot to a newer connection: a duplicated browser
+        // tab copies the id. Don't fight over it: take a new id and stop.
+        state.ws = null;
+        state.tabId = "t" + Math.random().toString(36).slice(2, 9);
+        sessionStorage.setItem("craftRelayTabId", state.tabId);
+        setStatus("idle");
+        setNote("another tab took over this connection; click Connect agent to connect this tab too");
+        return;
+      }
       if (!opened) {
         if (legacy) setOldWay(null); // refused: don't keep putting the token in URLs
         if (mayUseOldWay(url)) showOldWayOffer(url, token);
@@ -539,7 +549,7 @@
    * relays from before that send none, which counts as 1. This file is served by
    * the site, so it always knows the newest relay. Bump RELAY_LATEST with every
    * relay change; raise RELAY_REQUIRED only when an older relay would actually fail. */
-  var RELAY_LATEST = 5, RELAY_REQUIRED = 1;
+  var RELAY_LATEST = 6, RELAY_REQUIRED = 1;
   var relayEl, fabEl;
   // The dot on the ⦿ button: something in the panel needs the user.
   var flags = {};

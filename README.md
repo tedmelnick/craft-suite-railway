@@ -163,7 +163,7 @@ the tab visible; in a hidden tab, commands wait until the relay's 20-second time
 denylist of commands that quit, close, revert or lose work for good, also when they are inside
 a batch, menu, macro or script (deletes you can undo are allowed; raw clicks and key presses
 can't be checked, so use read-only mode to block those); a read-only switch and Disconnect in the page; 10
-calls a second, 20-second timeout, at most 20 tabs (MAX_TABS); no parameters or images in relay
+calls a second, 20-second timeout, at most 20 tabs (MAX_TABS; a reloaded tab reuses its slot); no parameters or images in relay
 logs. While connected, Claude can act only in that tab, and the page shows that it is
 connected.
 

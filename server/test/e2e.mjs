@@ -149,7 +149,22 @@ try {
   r = await slowCall; // never answered
   ok("unanswered call times out with clear error", r.json?.result?.isError === true && (r.json?.result?.content?.[0]?.text ?? "").includes("did not answer"), r.text.slice(0, 200));
 
-  ws.close();
+  // 10. a reloaded tab (same tab id) replaces its own old session
+  await new Promise((r) => setTimeout(r, 1100));
+  const oldClosed = new Promise((res) => { ws.on("close", (code) => res(code)); setTimeout(() => res(null), 3000); });
+  const again = new WebSocket(`${BASE.replace("http", "ws")}/bridge`, { origin: ORIGIN });
+  const secondId = await new Promise((res) => {
+    again.on("open", () => again.send(JSON.stringify({ type: "hello", app: "lightcraft", version: "v0.4.0", tabId: "test-tab", token: BRIDGE_TOKEN })));
+    again.on("message", (raw) => { const m = JSON.parse(String(raw)); if (m.type === "welcome") res(m.sessionId); });
+    again.on("error", () => res(null));
+    setTimeout(() => res(null), 3000);
+  });
+  ok("same tab id reconnects", !!secondId);
+  ok("... and the old socket is closed as replaced (4000)", (await oldClosed) === 4000);
+  r = await mcp({ jsonrpc: "2.0", id: 18, method: "tools/call", params: { name: "list_sessions", arguments: {} } });
+  const listed = r.json?.result?.content?.[0]?.text ?? "";
+  ok("... leaving one session, the new one", !!secondId && listed.includes(secondId) && listed.split("lightcraft").length === 2, listed.slice(0, 200));
+  again.close();
 } finally {
   relay.kill("SIGTERM");
   await new Promise((r) => setTimeout(r, 300));
