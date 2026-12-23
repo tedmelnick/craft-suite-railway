@@ -310,8 +310,20 @@
   function setOldWay(url) {
     try { if (url) sessionStorage.setItem(LEGACY_KEY, relayBase(url)); else sessionStorage.removeItem(LEGACY_KEY); } catch (e) { /* ignore */ }
   }
+  /* Why the app in this tab can't answer (its own blocking notice), or null. */
+  function blockedReason() {
+    try { return state.adapter && state.adapter.blocked ? state.adapter.blocked() : null; } catch (e) { return null; }
+  }
   function connect(url, token) {
     dbg("connect requested, url:", url, "token length:", token.length);
+    // Checked before the hello: a duplicated browser tab copies this tab's id, so
+    // connecting it would take the slot of the tab where the app is running.
+    var blocked = blockedReason();
+    if (blocked) {
+      closeSocket(true);
+      setNote(blocked + " This tab was not connected to the agent.");
+      return;
+    }
     closeSocket(false);
     setFlag("token", false);
     setStatus("connecting");
@@ -433,6 +445,14 @@
       return;
     }
     if (state.status !== "connected") { reply(m.id, false, "bridge is not connected"); return; }
+    // The notice can appear after connecting (app still loading, or it crashed).
+    var blocked = blockedReason();
+    if (blocked) {
+      reply(m.id, false, blocked + " This tab has disconnected; use the tab where the app is running.");
+      closeSocket(true);
+      setNote(blocked + " This tab has disconnected from the agent.");
+      return;
+    }
 
     if (tool === "run_command" || tool === "run_batch") {
       if (state.readOnly) {

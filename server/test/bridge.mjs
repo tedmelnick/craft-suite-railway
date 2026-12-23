@@ -34,7 +34,7 @@ function store(init = {}) { const m = new Map(Object.entries(init)); return { ge
  *  "refuse" (closed before opening), "full" (opens, then closed), "wrong" (opens, then
  *  "wrong bridge token"; "wrong-quiet" loses the close reason, as some proxies do)
  *  or a relayVersion to welcome with. waits collects the reconnect delays asked for. */
-async function openPage(relay, { local = {}, session = {} } = {}) {
+async function openPage(relay, { local = {}, session = {}, elements = {} } = {}) {
   const urls = [], sockets = [], waits = [];
   class WS {
     constructor(url) {
@@ -57,7 +57,7 @@ async function openPage(relay, { local = {}, session = {} } = {}) {
     close() { this.readyState = 3; setTimeout(() => this.onclose?.({ code: 1000, reason: "" }), 0); }
   }
   const body = new El("body");
-  const document = { body, hidden: false, createElement: (t) => new El(t), createTextNode: (t) => { const e = new El("#text"); e._text = t; return e; }, addEventListener() {}, querySelector: () => null, getElementById: () => null };
+  const document = { body, hidden: false, createElement: (t) => new El(t), createTextNode: (t) => { const e = new El("#text"); e._text = t; return e; }, addEventListener() {}, querySelector: () => null, getElementById: (id) => elements[id] ?? null };
   const location = { pathname: "/lightcraft/", search: "", hash: "", origin: "https://suite.example", host: "suite.example" };
   const window = { addEventListener() {}, lightcraft: { command: async () => "{}" }, CRAFT_RELAY: { url: "/relay" } };
   const localStorage = store(local), sessionStorage = store(session);
@@ -144,6 +144,23 @@ await p.connect("/relay");
 ok("replaced tab: stops instead of fighting for the slot", p.urls.length === 1, String(p.urls.length));
 ok("replaced tab: takes a new tab id", p.sessionStorage.getItem("craftRelayTabId") !== firstId);
 ok("replaced tab: says why", /another tab took over/.test(p.body.textContent));
+
+// LightCraft already open in another tab: the copy shows a notice and never answers.
+const NOTICE = { textContent: "LightCraft is already open in another tab or window of this browser.\n\nSwitch to that tab, or close it and reload this page." };
+p = await openPage(() => 5, { elements: { lightcraft_blocking: NOTICE }, session: { craftRelayTabId: "copied" } });
+await p.connect("/relay");
+ok("blocked copy: never opens a connection, so it can't take the other tab's slot", p.urls.length === 0, p.urls.join(" "));
+ok("blocked copy: says why", /already open in another tab or window of this browser\. This tab was not connected/.test(p.body.textContent), p.body.textContent.slice(0, 200));
+
+const page = {};
+p = await openPage(() => 5, { elements: page });
+await p.connect("/relay");
+page.lightcraft_blocking = NOTICE;
+p.sockets[0].onmessage({ data: JSON.stringify({ type: "request", id: "c1", tool: "inspect", args: {} }) });
+await tick(60);
+const answer = p.sockets[0].sent.find((m) => m.type === "response");
+ok("blocked after connecting: answers at once with the reason", answer?.ok === false && /already open/.test(answer.error), JSON.stringify(answer));
+ok("blocked after connecting: disconnects and stays disconnected", p.sockets[0].readyState === 3 && p.urls.length === 1 && /not connected/.test(p.body.textContent));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

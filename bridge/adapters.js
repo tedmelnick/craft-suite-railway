@@ -187,6 +187,12 @@
     versions: ["0.4", "0.18", "0.21", "0.22", "0.23"],
     detect: function () { return typeof window.lightcraft === "object" && typeof window.lightcraft.command === "function"; },
     readOnlyCommands: ["library.info", "develop.controls", "develop.get"],
+    // LightCraft allows one tab per library. A second tab (or one that crashed)
+    // shows this notice and never runs a command, so it must not stay connected.
+    blocked: function () {
+      var n = document.getElementById("lightcraft_blocking");
+      return n ? String(n.textContent || "").split("\n")[0].trim() || "LightCraft is not running in this tab." : null;
+    },
     catalog: [
       { command: "library.info", params: {}, doc: "Library state: photo count, albums, cache and load stats" },
       { command: "develop.controls", params: {}, doc: "List develop controls with namespaced ids, ranges and defaults (verified: light.exposure -5..5, light.contrast -100..100, wb.temp, wb.tint, profile.amount)" },
