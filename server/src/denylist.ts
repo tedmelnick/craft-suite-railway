@@ -49,8 +49,9 @@ const APP_RULES: Record<string, RegExp> = {
   effectcraft: /(^|[.:])file\.newproject$/,   // replaces the open project, no undo
   texturecraft: /(^|[.:])file\.new$/,         // same
   // file.open_in_easyprint uploads the model to an outside company; the Assistant can be pointed at
-  // an outside service and told to act without asking; the rest lose saved files or work for good.
-  solidcraft: /(^|[.:])(file\.(open_in_easyprint|trash)|doc\.recovery_discard|document\.import|settings\.profile\.delete)$|(^|[.:])(ui\.agent_chat$|assistant\.)/,
+  // an outside service and told to act without asking; ui.menuPick (which takes a menu label) and
+  // ui.intent press things by name, past these rules; the rest lose saved files or work for good.
+  solidcraft: /(^|[.:])(file\.(open_in_easyprint|trash)|doc\.recovery_discard|document\.import|settings\.profile\.delete)$|(^|[.:])(ui\.(agent_chat|menupick|intent)$|assistant\.)/,
 };
 
 /** SolidCraft: commands that lose work only when asked in a certain way. In its own tab

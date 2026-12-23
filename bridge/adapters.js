@@ -88,7 +88,7 @@
   var DENY_APP = {
     effectcraft: /(^|[.:])file\.newproject$/,
     texturecraft: /(^|[.:])file\.new$/,
-    solidcraft: /(^|[.:])(file\.(open_in_easyprint|trash)|doc\.recovery_discard|document\.import|settings\.profile\.delete)$|(^|[.:])(ui\.agent_chat$|assistant\.)/
+    solidcraft: /(^|[.:])(file\.(open_in_easyprint|trash)|doc\.recovery_discard|document\.import|settings\.profile\.delete)$|(^|[.:])(ui\.(agent_chat|menupick|intent)$|assistant\.)/
   };
   function appParams(c, p, app) {
     if (app !== "solidcraft") return null;

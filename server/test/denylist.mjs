@@ -73,6 +73,7 @@ ok("EffectCraft's file.newProject (replaces the open project) is refused there o
 const solidDenied = [
   ["file.open_in_easyprint", { consent: true }], ["engine.batch", { commands: [{ command: "solid.box" }, { command: "file.open_in_easyprint", params: { consent: true } }] }],
   ["ui.start", { command: "file.open_in_easyprint" }], ["ui.agent_chat", { permissions: "all" }], ["control:ui.agent_chat", {}], ["assistant.send", { text: "hi" }],
+  ["ui.menuPick", { item: "Open with EasyPrint" }], ["control:ui.menuPick", { item: "x" }], ["ui.intent", { node: "status/units", act: "activate" }],
   ["file.trash", { path: "/opfs/a.sc" }], ["document.import", { text: "{}" }], ["file.revert_saved"], ["app.quit", { force: true }], ["document.close"],
   ["file.new"], ["file.new", { name: "A" }], ["file.new", { new_tab: "true" }], ["doc.open", { path: "/opfs/a.sc" }], ["engine.execute", { command: "file.new" }],
   ["engine.script", { commands: [{ command: "doc.open", params: { path: "/opfs/a.sc" } }] }], ["doc.recovery_discard", { all: true }], ["ui.recover", { action: "discard" }],
