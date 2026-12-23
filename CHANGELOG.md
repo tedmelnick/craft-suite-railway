@@ -6,6 +6,14 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.12.2] - 2026-12-23
+
+A colour change. The relay is unchanged (version 7).
+
+### Changed
+
+- Main page: SolidCraft's letter badge is now the same green as "Craft" in its name, with a dark S.
+
 ## [0.12.1] - 2026-12-23
 
 Two small fixes and a colour change. The relay is unchanged (version 7).
