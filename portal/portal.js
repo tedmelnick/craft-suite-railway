@@ -59,8 +59,9 @@ const INK = {
 // bundled here; its card shows the letter badge. SolidCraft's icon is under its own brand licence
 // (LICENSE-BRAND in tangency-labs/solidcraft): using it outside the app needs written permission.
 const NO_ICON = new Set(["craft-anything", "solidcraft"]);
-// Letter badge backgrounds other than the site's accent: a blue like SolidCraft's own mark.
-const BADGE_BG = { solidcraft: "#2379e7" };
+// Letter badges that match the app's "Craft" colour, with a dark letter so it reads on a light colour.
+// Other badges are white on the site's accent.
+const BADGE_INK = new Set(["solidcraft"]);
 // Apps Claude can drive through the relay (bridge/adapters.js): all but Craft Anything.
 const NO_AGENT = new Set(["craft-anything"]);
 const AGENT_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/></svg>';
@@ -93,7 +94,7 @@ for (const cat of CATEGORIES) {
   if (!a.soon) card.href = a.slug + "/";
   const name = a.name || (a.slug.charAt(0).toUpperCase() + a.slug.slice(1).replace(/craft$/, "Craft"));
   // A letter badge stands in if the icon fails to load.
-  const badge = '<span class="icon" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;background:' + (BADGE_BG[a.slug] || "var(--accent,#7c5cff)") + ';color:#fff;font-weight:700">' + name.charAt(0) + '</span>';
+  const badge = '<span class="icon" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;background:' + (BADGE_INK.has(a.slug) ? INK[a.slug] + ';color:#14151a' : 'var(--accent,#7c5cff);color:#fff') + ';font-weight:700">' + name.charAt(0) + '</span>';
   const icon = NO_ICON.has(a.slug) ? badge : '<img class="icon" src="icons/' + a.slug + '.png" alt="" width="30" height="30" loading="lazy"' +
     ' data-badge="' + badge.replace(/"/g, '&quot;') + '">';
   // "PhotoCraft" → "Photo" + "Craft" (in the app's colour); a name not ending in Craft stays whole.
