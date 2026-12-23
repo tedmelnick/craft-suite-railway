@@ -201,6 +201,9 @@
   .setup-points li::before { content: ""; position: absolute; left: 0; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
   .setup-points b { color: var(--text); font-weight: 600; }
   .setup-cta { margin: 0 0 4px; }
+  .setup-deploy { margin: 10px 0 0; font-size: 13px; }
+  .setup-deploy a { color: #b9b0ff; }
+  .setup-deploy span { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
   .setup-cta a {
     display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; border-radius: 999px; text-decoration: none;
     font-size: 14px; font-weight: 600; color: #fff; background: var(--accent); border: 1px solid var(--accent);
@@ -252,6 +255,7 @@
       <li><b>You stay in control.</b> Nothing connects until you press Connect; Claude only reaches that tab, with a read-only switch and Disconnect in the <span class="fabdemo">&#10686;</span> panel.</li>
     </ul>
     <p class="setup-cta"><a href="guide/#claude">Read the setup guide <span aria-hidden="true">&rarr;</span></a></p>
+    <p class="setup-deploy"><a href="https://railway.com/deploy/KVYMmv?referralCode=ofRQX6" rel="noopener">Or deploy your relay on Railway with one button</a><span>The apps are free and need no account. Want Claude to drive them? You can sign up for Railway free. New to Railway? Use my referral link to get $20 in credit if you upgrade to a paid plan (I earn a commission too). Prefer not to? <a href="https://railway.com/deploy/KVYMmv" rel="noopener">Use the plain link</a>.</span></p>
     <p class="fine owner">Running this site? Its own relay is already wired in: the connector URL is <span class="tok" id="mcp-url"></span>, the relay address in the <span class="fabdemo">&#10686;</span> panel can stay <span class="tok">/relay</span>, and the tokens are in the <b>craft-relay</b> service&rsquo;s Variables on Railway.</p>
   </div>
 </section>

@@ -105,6 +105,10 @@
     td { border-top: 0; padding: 2px 0; }
     tr { border-top: 1px solid var(--line); padding: 10px 0; }
   }
+  .deploy { margin: 10px 0 6px; }
+  .deploy a { display: inline-block; background: #6d5df6; color: #fff; font-weight: 600; text-decoration: none; padding: 10px 18px; border-radius: 10px; }
+  .refnote { font-size: 13px; }
+  @media print { .deploy a::after { color: #fff !important; } }
 </style>
 </head>
 <body>
@@ -156,8 +160,16 @@
   <section id="claude">
     <h2><span class="n">4</span>Optional: let Claude drive the apps</h2>
     <p>Every app except Craft Anything can be controlled by <b>Claude</b>, Anthropic&rsquo;s AI assistant: you ask in plain words (&ldquo;make a budget table&rdquo;, &ldquo;fill in this PDF form&rdquo;) and it works in the app open in your browser. <span class="muted">This is entirely optional &mdash; the apps work fully on their own.</span></p>
-    <p>To use it you run your own small <b>relay</b> &mdash; a tiny server that passes messages between Claude and your browser tab. It&rsquo;s yours alone, so any costs (your Claude plan, and a small hosting plan such as Railway&rsquo;s) are on your own accounts. One-time setup takes about ten minutes:</p>
-    <h3>One-time setup</h3>
+    <p>To use it you run your own small <b>relay</b> &mdash; a tiny server that passes messages between Claude and your browser tab. It&rsquo;s yours alone, so any costs (your Claude plan, and a small hosting plan such as Railway&rsquo;s) are on your own accounts. One-time setup takes about ten minutes. Use the button, or do it by hand.</p>
+    <h3>Quick setup with the button</h3>
+    <p class="deploy"><a href="https://railway.com/deploy/KVYMmv?referralCode=ofRQX6" rel="noopener">Deploy your relay on Railway &rarr;</a></p>
+    <p class="muted refnote">The apps are free and need no account. Want Claude to drive them? You can sign up for Railway free. New to Railway? Use my referral link to get $20 in credit if you upgrade to a paid plan (I earn a commission too). Prefer not to? <a href="https://railway.com/deploy/KVYMmv" rel="noopener">Use the plain link</a>.</p>
+    <ol>
+      <li><b>Press the button</b>, sign in to or create a Railway account, then press <b>Deploy</b>. The two passwords and the site&rsquo;s address are filled in for you.</li>
+      <li><b>Copy your details</b> from the <b>craft-relay</b> service: <code>MCP_TOKEN</code> and <code>BRIDGE_TOKEN</code> under <b>Variables</b>, and its address under <b>Settings &rarr; Networking</b>. Keep the passwords private.</li>
+      <li><b>Connect Claude</b> (you need a plan that lets you add custom connectors): <b>Settings &rarr; Connectors &rarr; Add custom connector</b>. URL: your relay&rsquo;s address followed by <code>/mcp</code>. Header: <code>Authorization: Bearer &lt;your MCP_TOKEN&gt;</code>.</li>
+    </ol>
+    <h3>Or set it up by hand</h3>
     <ol>
       <li><b>You&rsquo;ll need:</b> a Claude plan that lets you add custom connectors, a free <a href="https://github.com/signup" rel="noopener">GitHub</a> account and a <a href="https://railway.com" rel="noopener">Railway</a> account.</li>
       <li><b>Copy the project:</b> open <a href="https://github.com/tedmelnick/craft-suite-railway" rel="noopener">the Craft Suite project on GitHub</a> and click <b>Fork</b>.</li>
@@ -176,7 +188,7 @@
     </ol>
     <h3>Keeping up to date</h3>
     <p><b>New apps and app updates need nothing from you.</b> They appear on this site for everyone, and Claude can drive them through the relay you already have &mdash; the relay only passes messages and doesn&rsquo;t care which apps exist.</p>
-    <p class="muted">The rare exception is a change to the relay itself. You don&rsquo;t need to watch for it: when your relay is out of date, the <span class="fab">&#10686;</span> button shows a small yellow dot and its panel says so. Then click <b>Sync fork &rarr; Update branch</b> on your GitHub copy; Railway rebuilds your relay in a few minutes, and you reconnect.</p>
+    <p class="muted">The rare exception is a change to the relay itself. You don&rsquo;t need to watch for it: when your relay is out of date, the <span class="fab">&#10686;</span> button shows a small yellow dot and its panel says so. If you used the button, accept the update Railway offers on your relay&rsquo;s service. If you set it up by hand, click <b>Sync fork &rarr; Update branch</b> on your GitHub copy. Railway rebuilds your relay in a few minutes, and you reconnect.</p>
     <div class="tip">Nothing connects until you press Connect, Claude can only reach the tab you connected, and the panel has a read-only switch and a Disconnect button.</div>
   </section>
 
