@@ -6,6 +6,13 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.11.0] - 2026-12-23
+
+### Added
+
+- A "Deploy your relay on Railway" button in the guide's setup section, and a small link on the main page. Both use a relay-only Railway template that creates the two tokens for you. The manual steps are still there.
+- A note by each link saying it is a referral link, with a plain link as an alternative.
+
 ## [0.10.0] - 2026-12-22
 
 Two app updates and a relay fix. The relay is now version 6.
