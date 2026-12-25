@@ -9,3 +9,5 @@ cloudflare/public/
 !.env.example
 *.pem
 *.key
+# Claude Code: this computer's own settings
+.claude/settings.local.json
