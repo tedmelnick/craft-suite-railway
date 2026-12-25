@@ -89,14 +89,15 @@
     flex: none; display: inline-flex; align-items: center; justify-content: center;
     width: 22px; height: 22px; border-radius: 6px; background: rgba(232,116,42,.16); color: #E8742A;
   }
-  .guide-link { margin: 14px 0 0; }
+  /* Wraps on a phone: the gap keeps the two buttons from touching. */
+  .guide-link { margin: 14px 0 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 8px; }
   .guide-link a {
     display: inline-flex; align-items: center; gap: 6px; padding: 6px 16px; border-radius: 999px; text-decoration: none;
     font-size: 13.5px; font-weight: 600; color: #b7aefb; background: rgba(109,93,246,.1); border: 1px solid rgba(109,93,246,.4);
     transition: background .15s, border-color .15s, color .15s;
   }
   .guide-link a:hover { color: #d6d0ff; background: rgba(109,93,246,.18); border-color: rgba(109,93,246,.65); }
-  .guide-link a.pdf { margin-left: 8px; padding: 6px 14px; font-weight: 500; background: transparent; border-color: #2a2d38; color: var(--muted); }
+  .guide-link a.pdf { padding: 6px 14px; font-weight: 500; background: transparent; border-color: #2a2d38; color: var(--muted); }
   .guide-link a.pdf:hover { color: #d6d0ff; border-color: rgba(109,93,246,.65); }
   .legend { color: var(--muted); font-size: 13px; margin-top: 12px; display: inline-flex; align-items: center; gap: 7px; }
   .card .like .note { text-transform: none; letter-spacing: 0; }
@@ -132,6 +133,16 @@
   footer details.versions summary:hover { color: #d6d0ff; background: rgba(109,93,246,.16); border-color: rgba(109,93,246,.6); }
   footer details.versions summary:focus-visible { outline: 2px solid #b7aefb; outline-offset: 2px; }
   footer details.versions p { margin-top: 8px; }
+
+  /* A faint dot after the last footer line; pressing it shows the site's version. The dot is small,
+     the button around it is finger-sized. */
+  footer .site-version {
+    display: flex; align-items: center; justify-content: center; margin: 0 auto -16px; padding: 0 12px;
+    min-width: 44px; height: 44px; background: none; border: 0; border-radius: 8px;
+    color: var(--muted); font: inherit; cursor: default; touch-action: manipulation;
+  }
+  footer .site-version:empty::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .45; }
+  footer .site-version:focus-visible { outline: 2px solid #b7aefb; outline-offset: -4px; }
 
   /* --- "Using this site": four short facts for visitors, under the title --- */
   .visit { width: 100%; max-width: 1160px; padding: 14px 24px 0; }
@@ -266,6 +277,7 @@
   <p class="origin">Craft Suite was created by <a href="https://github.com/derekcheungsa/craft-suite-railway" rel="noopener">Derek Cheung</a> (<a href="https://www.youtube.com/@derekcheungsa" rel="noopener">YouTube</a>) and has been extended since by <a href="https://github.com/tedmelnick/craft-suite-railway" rel="noopener">Ted Melnick</a> with more apps, Claude support for most of them, a guide and free hosting. Source for this site: <a href="https://github.com/tedmelnick/craft-suite-railway" rel="noopener">tedmelnick/craft-suite-railway</a> · original: <a href="https://github.com/derekcheungsa/craft-suite-railway" rel="noopener">derekcheungsa/craft-suite-railway</a>. The Craft Suite site code is dual-licensed MIT / Apache-2.0 (Derek Cheung and Ted Melnick).</p>
   <p>Apps and app icons by the ArtCraft team (<a href="https://github.com/storytold" rel="noopener">storytold</a> on GitHub) · MIT / Apache-2.0, except SolidCraft, a community app by <a href="https://github.com/tangency-labs/solidcraft" rel="noopener">Tangency Labs</a> (MIT / Apache-2.0; its name and logo are Tangency Labs&rsquo; own). Craft Suite is an independent community project, not made, sponsored or endorsed by the ArtCraft team or Tangency Labs; some apps here (PhotoCraft, DesignCraft, MaterialCraft and TextureCraft) are modified to add Claude control and show only a plain-text credit to the ArtCraft team. ArtCraft is a trademark of the ArtCraft Team.</p>
   <p class="tm">Adobe, Photoshop, Lightroom, Illustrator, InDesign, Acrobat, Premiere, After Effects, Animate and Substance are trademarks of Adobe Inc.; Microsoft, Excel, Word and PowerPoint of Microsoft Corporation; Figma of Figma, Inc.; AutoCAD and Fusion of Autodesk, Inc. They are named only to describe what each app is similar to.</p>
+  <button type="button" class="site-version" aria-label="Show site version" aria-expanded="false"></button>
 </footer>
 <script src="portal.js"></script>
 </body>

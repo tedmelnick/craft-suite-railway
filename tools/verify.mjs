@@ -100,6 +100,8 @@ export function outOfStep(files) {
     if (!said.length || said.some((w) => w !== words[n])) out.push(`${f} doesn't say ${words[n] ?? n} apps everywhere`);
   }
   const v = JSON.parse(files["package.json"]).version, top = files["CHANGELOG.md"].match(/^## \[(\d+\.\d+\.\d+)\]/m)?.[1];
+  const shown = JSON.parse(files["portal/site-version.json"]).version;
+  if (shown !== v) out.push(`portal/site-version.json says ${shown}, but package.json says ${v}`);
   if (JSON.parse(files["package-lock.json"]).version !== v) out.push("package.json and package-lock.json have different versions");
   if (!files["CHANGELOG.md"].includes(`## [${v}]`) || !top) out.push(`CHANGELOG.md has no entry for ${v}`);
   return out;
@@ -139,8 +141,51 @@ function checkFiles(step) {
       }),
     ] }));
     await step("versions and app counts match everywhere", async () => ({ problems: outOfStep(Object.fromEntries(
-      ["Dockerfile", ".github/craft-web-builds.json", "bridge/adapters.js", "bridge/loader.js", "portal/portal.js", "portal/index.html", "portal/guide/index.html", "server/src/index.ts", "README.md", "CHANGELOG.md", "package.json", "package-lock.json"].map((f) => [f, read(f)]))) }));
+      ["Dockerfile", ".github/craft-web-builds.json", "bridge/adapters.js", "bridge/loader.js", "portal/portal.js", "portal/index.html", "portal/guide/index.html", "portal/site-version.json", "server/src/index.ts", "README.md", "CHANGELOG.md", "package.json", "package-lock.json"].map((f) => [f, read(f)]))) }));
   })();
+}
+
+// The footer's version dot: pressed with the mouse (so nothing can be lying over it), it shows
+// package.json's version with a date and time, and pressed again it goes back to a dot.
+async function checkVersionDot(page) {
+  const version = JSON.parse(read("package.json")).version, dot = 'document.querySelector("footer .site-version")';
+  const press = async () => {
+    const { x, y, width, height } = await page.eval(`(() => { const d = ${dot}; d.scrollIntoView({ block: "center" }); const b = d.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, width: b.width, height: b.height }; })()`);
+    await page.press(x, y);
+    return { width, height };
+  };
+  const problems = [];
+  if (await page.eval(`${dot}.textContent`)) problems.push("the version shows before the dot is pressed");
+  if (!await page.eval(`${dot}.getAttribute("aria-label")`)) problems.push("the version dot has no label for screen readers");
+  const size = await press();
+  if (size.width < 44 || size.height < 44) problems.push(`the version dot is too small to tap (${size.width} x ${size.height})`);
+  await page.until(`${dot}.textContent`, "the version dot to show the version", 5000);
+  const said = await page.eval(`${dot}.textContent`);
+  if (!new RegExp(`^${version.replace(/\./g, "\\.")} · [A-Z][a-z]{2} \\d{1,2}, \\d{1,2}:\\d{2} [AP]M$`).test(said)) problems.push(`the version dot says "${said}", not ${version} and its release time`);
+  await press();
+  if (await page.eval(`${dot}.textContent`)) problems.push("pressing the version again didn't hide it");
+  return problems;
+}
+
+// How far up from the bottom SolidCraft's usage statistics notice reaches (bridge/loader.js).
+const SOLID_NOTICE = 222;
+// The middle of the notice's OK on the start page, in a window the size of WINDOW.
+const OK_BUTTON = { x: 1237, y: 763 };
+// The ⦿ button stays above that notice until it is answered, then drops to the corner.
+async function checkSolidButton(page) {
+  const gap = () => inPanel(page, 'return window.innerHeight - r.querySelector(".fab").getBoundingClientRect().bottom');
+  const problems = [], covers = async (when) => { const g = await gap(); if (g < SOLID_NOTICE) problems.push(`${when}, the ⦿ button is ${g}px up and covers SolidCraft's notice`); };
+  await covers("Before the notice appears");
+  await page.until('JSON.parse(localStorage.getItem("usage_statistics"))?.notice_ok === false', "SolidCraft's usage statistics notice", 120000);
+  await sleep(2000);
+  await covers("With the notice showing");
+  await page.picture("app-solidcraft-notice");
+  // Press the notice's own OK with the mouse, so nothing, seen or unseen, can be lying over it.
+  await page.point(OK_BUTTON.x, OK_BUTTON.y);
+  await page.until('JSON.parse(localStorage.getItem("usage_statistics"))?.notice_ok === true', "SolidCraft to record that OK was pressed", 45000);
+  await sleep(2500);
+  if (await gap() > 40) problems.push("the ⦿ button didn't drop to the corner once the notice was answered");
+  return problems;
 }
 
 // ---- the site and the relay, asked directly ----
@@ -223,6 +268,7 @@ async function checkPages(step, browser, site) {
         const known = new Set([...read("portal/portal.js").matchAll(/slug: "([a-z-]+)"/g)].map((m) => `/${m[1]}/`));
         for (const l of links) if (!known.has(l) && (await fetch(site.base + l, { signal: AbortSignal.timeout(20000) })).status !== 200) problems.push(`the link to ${l} is broken`);
         await page.picture(`${screen.name}-${route === "/" ? "main" : "guide"}`);
+        if (route === "/") problems.push(...await checkVersionDot(page));
         return { problems: [...problems, ...page.problems.filter((p) => !BROWSER_ASKS.test(p))] };
       } finally { await page.close(); }
     });
@@ -358,6 +404,7 @@ async function checkEveryApp(step, browser, site, apps) {
       try {
         if (NO_CLAUDE.has(app)) await sleep(8000);
         else {
+          if (app === "solidcraft") problems.push(...await checkSolidButton(page));
           await connect(page, TOKENS.bridge); await connected(page);
           const session = (await claude.ask("list_sessions")).json?.find((s) => s.app === app)?.sessionId;
           let list = { ok: false, text: "the relay doesn't list it" };

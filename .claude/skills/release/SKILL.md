@@ -23,14 +23,16 @@ This repo has its own `tools/release.py`. It always needs `patch`, `minor` or `m
    - not committed yet: `git status --porcelain -uall`
 
    Then:
-   - `release.py` commits only `CHANGELOG.md`, `package.json` and `package-lock.json`, and refuses to run with
+   - `release.py` commits only `CHANGELOG.md`, `package.json`, `package-lock.json` and
+     `portal/site-version.json` (which it writes itself), and refuses to run with
      any other changed **or untracked** file. So everything else must be committed first. If something isn't,
      list it, say which new files need `git add`, and stop.
    - **Hard stop** on anything that looks like a secret (`.env*` except templates, `.dev.vars*`, `*.pem`,
      `*.key`, `.relay-tokens`). Name it, don't open it.
 3. **What goes live.** Use the table "What a push to `main` does" in `CLAUDE.md` and say it plainly. If the
-   relay restarts, say that connected tabs will have to reconnect. If nothing goes live (docs, `.claude/`,
-   `tools/`), say so, and that these commits can also wait for the next release.
+   relay restarts, say that connected tabs will have to reconnect. Every release writes
+   `portal/site-version.json`, so it always republishes the site. If nothing else would change (docs,
+   `.claude/`, `tools/`), say so, and that these commits can also wait for the next release.
 4. **Bump.** Use the word in `$ARGUMENTS` if there is one. Otherwise suggest: `minor` for a new app, card or
    feature, `patch` for fixes, safety work, app updates, wording and docs, `major` only if the user says so.
    The new version counts from `"version"` in the top `package.json`. If that number was changed by hand
@@ -56,9 +58,11 @@ This repo has its own `tools/release.py`. It always needs `patch`, `minor` or `m
    docs-only changes (`.md`) skip it.
 11. **Report.** Each check as passed or failed, what goes live, and whether a `savepoint-…` branch exists for
     this change. `git for-each-ref --sort=-creatordate --count=3 '--format=%(objectname:short) %(refname:short)' 'refs/remotes/origin/savepoint-*'`
-    lists the newest ones this computer knows about; if none fits, ask. If anything failed, print no command. Otherwise end with the one PowerShell line, and nothing
-    after it, using the folder from `git rev-parse --show-toplevel`:
+    lists the newest ones this computer knows about; if none fits, ask. If anything failed, print no command. Otherwise give the one PowerShell line, using the folder from `git rev-parse --show-toplevel`:
 
     `cd <folder>; .\Release.bat <patch|minor|major> --no-github`
 
     Leave out `--no-github` only if the user says this one is a published GitHub release.
+12. **Last step: the live site.** End with this, after the line: once the publish has finished, open
+    <https://craft-suite.tedme.workers.dev>, click the faint dot at the very end of the footer, and check that it
+    shows the new version and the time of this release. Click it again to hide it. Never open the site yourself.

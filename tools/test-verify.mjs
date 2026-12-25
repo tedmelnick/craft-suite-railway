@@ -25,7 +25,7 @@ ok("an address dressed up as a known one is caught", unknownHosts("https://githu
 ok("known addresses and examples are fine", unknownHosts("https://github.com/x http://127.0.0.1:80 https://uploads.example.com wss://relay.example").length === 0);
 
 const names = ["Dockerfile", ".github/craft-web-builds.json", "bridge/adapters.js", "bridge/loader.js", "portal/portal.js", "portal/index.html",
-  "portal/guide/index.html", "server/src/index.ts", "README.md", "CHANGELOG.md", "package.json", "package-lock.json"];
+  "portal/guide/index.html", "portal/site-version.json", "server/src/index.ts", "README.md", "CHANGELOG.md", "package.json", "package-lock.json"];
 const files = Object.fromEntries(names.map((f) => [f, readFileSync(join(ROOT, f), "utf8").replace(/\r\n/g, "\n")]));
 ok("the repo as it is agrees with itself", outOfStep(files).length === 0, outOfStep(files).join("; "));
 const change = (name, f, from, to, want) => {
@@ -39,6 +39,7 @@ change("an app its adapter doesn't accept is caught", "bridge/adapters.js", '"0.
 change("a SolidCraft version its adapter doesn't accept is caught", "bridge/adapters.js", 'versions: ["0.70"]', 'versions: ["0.60"]', /solidcraft: its adapter/);
 change("an app without a card is caught", "portal/portal.js", 'slug: "gridcraft"', 'slug: "gridcraftt"', /gridcraft has no card/);
 change("a wrong app count is caught", "portal/index.html", "Seventeen", "Sixteen", /portal\/index\.html doesn't say/);
+change("a version dot left behind is caught", "portal/site-version.json", /"version": "[^"]+"/, '"version": "0.0.1"', /site-version/);
 change("a version without release notes is caught", "CHANGELOG.md", `## [${JSON.parse(files["package.json"]).version}]`, "## [0.0.1]", /CHANGELOG/);
 
 const page = "Independent project. Created by Derek Cheung. " + "words ".repeat(60);

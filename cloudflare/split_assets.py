@@ -139,7 +139,8 @@ def main():
                 immutable.append(key)
             if key.endswith((".html", ".htm")) and key != "index.html" and not key.startswith("guide/"):
                 pages.append(key)
-    rules = [BASE] + [f"{p}\n  Content-Security-Policy: {CSP_PORTAL}\n" for p in PORTAL_PATHS] \
+    # site-version.json changes with every release: a browser must ask again each time.
+    rules = [BASE, "/site-version.json\n  Cache-Control: no-cache\n"] + [f"{p}\n  Content-Security-Policy: {CSP_PORTAL}\n" for p in PORTAL_PATHS] \
         + [r for k in sorted(pages) for r in app_rules(k, os.path.join(site, k))] \
         + [f"/{k}\n  Cache-Control: public, max-age=31536000, immutable\n" for k in sorted(immutable)]
     if len(rules) > 100:

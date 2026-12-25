@@ -6,6 +6,21 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.12.4] - 2026-12-25
+
+A few small fixes. The relay is unchanged (version 7).
+
+### Changed
+
+- Main page: the site can show its own version and release time.
+
+### Fixed
+
+- SolidCraft: the ⦿ button no longer covers a button in the usage statistics notice on a first visit.
+- Main page on a phone: the two guide buttons no longer touch.
+- `docs/THREAT_MODEL.md` now says that the protected-file guard lets an edit through if it can't read
+  the request.
+
 ## [0.12.3] - 2026-12-24
 
 Behind the scenes only: nothing on the site or in the apps changes. The relay is unchanged (version 7).

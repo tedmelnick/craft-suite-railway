@@ -50,7 +50,7 @@ These are known. Don't report them as new findings or add complicated code to fi
 - **The daily free allowance could be used up.** The big app files and `/relay/` would then stop until midnight UTC. Nothing is billed.
 - **Visitors' relays are as current as they keep them.** The panel tells them when theirs is behind. It can't update it.
 - **The Railway site's page policy is report-only.** Those pages only redirect.
-- **The Claude Code hook covers Claude's file tools only,** and matches file names. It prevents accidents.
+- **The Claude Code hook covers Claude's file tools only,** and matches file names. It lets an edit through if it can't read the request. It prevents accidents.
 
 ## When a change needs extra care
 Look at every promise above again if a change does any of these:

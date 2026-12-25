@@ -11,7 +11,8 @@ Run it from Release.bat. In order, it:
      (write the entry first: a "## [X.Y.Z] - date" heading and what changed under it);
   3. runs the relay tests (npm ci if needed, then `npm test` in server/);
   4. bumps "version" in package.json (and package-lock.json) and stamps "released" with the
-     current time and this PC's UTC offset;
+     current time and this PC's UTC offset; writes the same version and time to
+     portal/site-version.json (the main page shows it), so every release republishes the site;
   5. commits ("Release vX.Y.Z") and pushes;
   6. if the GitHub command-line tool (gh) is installed and signed in: waits for the Actions
      runs on that commit to finish green, then creates the vX.Y.Z GitHub release with the
@@ -40,6 +41,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "package.json"
 LOCK = ROOT / "package-lock.json"
 CHANGELOG = ROOT / "CHANGELOG.md"
+SITE_VERSION = ROOT / "portal" / "site-version.json"
 DOCKERFILE = ROOT / "Dockerfile"
 SERVER = ROOT / "server"
 BRANCH = "main"
@@ -342,6 +344,7 @@ def release(args):
     if args.dry_run:
         print("\nDry run: checks and tests passed. Nothing was changed. A real run would:")
         print("  - set version %s and released %s in package.json%s" % (new, stamp, " and package-lock.json" if LOCK.exists() else ""))
+        print("  - write them to portal/site-version.json, which republishes the site")
         print('  - commit "Release %s" and push to origin/%s' % (tag, BRANCH))
         if gh:
             print("  - wait for green Actions runs, then create the GitHub release %s with these notes:\n" % tag)
@@ -362,6 +365,10 @@ def release(args):
         originals[LOCK] = lock_raw
         LOCK.write_bytes(dump_json(lock, lock_raw))
         files.append("package-lock.json")
+    site_raw = SITE_VERSION.read_bytes()
+    originals[SITE_VERSION] = site_raw
+    SITE_VERSION.write_bytes(dump_json({"version": new, "released": stamp}, site_raw))
+    files.append("portal/site-version.json")
     print("Version set to %s, released %s" % (new, stamp))
 
     try:

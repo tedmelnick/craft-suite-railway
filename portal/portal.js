@@ -144,6 +144,27 @@ if (versionsToggle) versionsToggle.addEventListener("toggle", () => {
   versionsToggle.querySelector("summary").textContent = versionsToggle.open ? "Hide versions" : "Show versions";
 });
 
+// The dot at the end of the footer: press for this site's version and release time (US Eastern),
+// press again to hide it. site-version.json is written by tools/release.py.
+const versionDot = document.querySelector("footer .site-version");
+const releaseText = info => {
+  const part = {};
+  new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+    .formatToParts(new Date(info.released)).forEach(p => { part[p.type] = p.value; });
+  return info.version + " · " + part.month + " " + part.day + ", " + part.hour + ":" + part.minute + " " + part.dayPeriod;
+};
+const showVersion = text => {
+  versionDot.textContent = text;
+  versionDot.setAttribute("aria-expanded", text ? "true" : "false");
+  // With the version showing, the text itself is what a screen reader reads.
+  if (text) versionDot.removeAttribute("aria-label");
+  else versionDot.setAttribute("aria-label", "Show site version");
+};
+if (versionDot) versionDot.addEventListener("click", () => {
+  if (versionDot.textContent) { showVersion(""); return; }
+  fetch("site-version.json", { cache: "no-store" }).then(r => r.json()).then(info => showVersion(releaseText(info))).catch(() => {});
+});
+
 // Setup guide: the connector URL is this deployment's own /relay/mcp (the
 // same-origin proxy nginx ships with the suite), and copy buttons for chips.
 document.getElementById("mcp-url").textContent = location.origin + "/relay/mcp";

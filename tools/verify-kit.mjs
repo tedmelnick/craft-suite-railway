@@ -229,6 +229,13 @@ export async function openTab(browser, base, route, screen, outDir) {
     throw new Error(`waited ${ms / 1000} seconds for ${what} (see .verify/stuck.png)`);
   };
   page.press = async (x, y) => { for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
+  // The apps draw their own buttons, and need to see the mouse arrive and the button held for a moment.
+  page.point = async (x, y) => {
+    const mouse = (type, o) => send("Input.dispatchMouseEvent", { type, x, y, ...o });
+    await mouse("mouseMoved"); await sleep(700);
+    await mouse("mousePressed", { button: "left", buttons: 1, clickCount: 1 }); await sleep(300);
+    await mouse("mouseReleased", { button: "left", clickCount: 1 });
+  };
   page.picture = async (name) => {
     const { data } = await send("Page.captureScreenshot", { format: "png" });
     writeFileSync(path.join(outDir, `${name}.png`), Buffer.from(data, "base64"));

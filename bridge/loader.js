@@ -685,6 +685,9 @@
       ".fab.flag::after { content:''; position:absolute; top:2px; right:2px; width:10px; height:10px; border-radius:50%; background:#e0b25e; border:2px solid #1d1f27; }",
       ".fab { position:relative; }",
       // SolidCraft's usage statistics notice: the button moves above it, the panel opens beside the button.
+      // The transform leaves the button's empty place behind, right over the notice's OK: let clicks through it.
+      ":host { pointer-events:none; }",
+      ".fab, .panel { pointer-events:auto; }",
       ".raised.fab { transform:translateY(-224px); }",
       ".raised ~ .panel { right:52px; bottom:0; }",
       "input[type=text],input[type=password] { width:100%; background:#14151a; color:#e8e9ee; border:1px solid #3a3d48; border-radius:7px; padding:6px 8px; font:12px ui-monospace,monospace; margin:3px 0 8px; }",
@@ -780,14 +783,15 @@
   var panel;
 
   /* SolidCraft draws its usage statistics notice on the canvas, in the bottom-right corner: on the
-   * start page it reaches 116px up, and in a design (above the History bar) 222px. Until it has
-   * been answered, keep the button above both. The app records the answer in localStorage; if
-   * that record is missing or changes shape, the button stays in its usual place. */
+   * start page it reaches 116px up, and in a design (above the History bar) 222px. The notice takes a
+   * while to appear, so the button starts above both and drops to the corner only once the app has
+   * recorded an answer in localStorage. If that record is missing or changes shape, the button stays
+   * up, where it covers nothing. */
   function clearSolidNotice(fab) {
     var check = function () {
       var ok;
       try { ok = JSON.parse(localStorage.getItem("usage_statistics")).notice_ok; } catch (e) { /* not written yet */ }
-      fab.classList.toggle("raised", ok === false);
+      fab.classList.toggle("raised", ok !== true);
       if (ok !== true) setTimeout(check, 1000);
     };
     check();
