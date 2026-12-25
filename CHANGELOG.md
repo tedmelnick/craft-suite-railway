@@ -6,6 +6,24 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.12.3] - 2026-12-24
+
+Behind the scenes only: nothing on the site or in the apps changes. The relay is unchanged (version 7).
+
+### Added
+
+- A full check to run before each release. It builds the real site, runs the relay on the
+  maintainer's own computer, opens real apps in a hidden browser and has a stand-in for Claude use
+  them. It never touches the live site or anyone's relay.
+- `docs/PRODUCT.md` (what the site is for) and `docs/THREAT_MODEL.md` (what it protects, and which
+  risks are accepted).
+- `CLAUDE.md` and project settings for working on this repository with Claude Code, including a guard
+  that keeps Claude's file tools away from secrets and generated files.
+
+### Security
+
+- `.gitignore` now covers `.dev.vars`, Cloudflare's local secrets file.
+
 ## [0.12.2] - 2026-12-23
 
 A colour change. The relay is unchanged (version 7).

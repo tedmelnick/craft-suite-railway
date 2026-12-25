@@ -7,7 +7,11 @@ cloudflare/public/
 .env
 .env.*
 !.env.example
+.dev.vars*
+!.dev.vars.example
 *.pem
 *.key
 # Claude Code: this computer's own settings
 .claude/settings.local.json
+# tools/verify.mjs: pictures and kept app downloads
+.verify/

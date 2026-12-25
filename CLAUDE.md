@@ -15,7 +15,9 @@ node test/bridge.mjs             # one test file
 ```
 From the top folder:
 ```
+node tools/verify.mjs [--quick | --all]                  # /verify: the real site and relay on this computer; pictures in .verify/
 node tools/test-hook.mjs                                 # the protected-file hook
+node tools/test-verify.mjs                               # the checks inside /verify
 python tools/release.py patch --dry-run --no-github      # rehearse a release, changes nothing
 python tools/build_share_assets.py                       # rebuild portal/card.png and the guide PDF (needs playwright)
 ```
@@ -52,14 +54,19 @@ Put a test that isn't about the relay or the site in `tools/`, not `server/test/
 - **App added or removed**: also `portal/portal.js`, the app counts in `README.md`, `portal/index.html`, `portal/guide/index.html` and `server/test/build.mjs`, and `tools/card.html`. Then rebuild the image and PDF.
 - **Railway settings**: `.railway/railway.ts` only describes the live setup. Nothing applies it.
 
+## Read first
+- `docs/PRODUCT.md`: who the site is for and what it deliberately doesn't do. Read it before adding or changing a feature.
+- `docs/THREAT_MODEL.md`: what must stay safe, and which risks are accepted. Read it before touching `server/src/`, `bridge/`, `cloudflare/`, `nginx/`, `.github/` or the `Dockerfile`, and use it in `/security-review`.
+
 ## Rules
+- **Done means `/verify` passed**: a change isn't done until `node tools/verify.mjs` passes and you have looked at the pictures it saves. The tests never build the site or open an app; `/verify` does. For an app update, a new app or a change to `bridge/`, use `--all`.
 - **Never commit, push or release.** The user does that. `/release` checks everything and prints the line to run.
 - **Never touch the live services**: no `railway` command, no `wrangler deploy` or upload without `--local`, no running workflows, and no connecting to a real relay. Test against a local relay with made-up tokens, as the tests do.
 - **Public repo**: no tokens, account or project IDs, private addresses, names of people who aren't already credited here, or notes about private conversations. That covers code, comments, tests, `CHANGELOG.md` and commit messages.
 - **Secrets**: never open or write `.env*`, `.dev.vars*`, `*.pem`, `*.key` or `.relay-tokens`. A hook blocks Claude's file tools from them; don't go around it with a shell command. Test tokens are obviously fake (`test-mcp-token-…`).
 - **Don't hand-edit what a tool writes**: `package-lock.json`, `server/dist/`, `cloudflare/public/`, `portal/card.png`, the guide PDF, and `version` / `released` in the top `package.json`.
 - **Never weaken a check to get a pass**: not a test, a pinned SHA-256, an action or image digest, a page policy or the denylist.
-- **No new outside address, package or inline script** without the user's yes. The page policies block most of them anyway.
+- **No new outside address, package or inline script** without the user's yes. Addresses and packages are listed in `tools/verify.mjs` (`KNOWN_HOSTS`, `KNOWN_PACKAGES`).
 - **Credits and trademarks stay**: the credit to Derek Cheung, both licence files, "independent, not endorsed by the ArtCraft team" on every page, and no ArtCraft name or logo in the four modified builds except the About credit. SolidCraft's logo isn't used without written permission from Tangency Labs.
 - **Leave other people's repositories alone**: the ArtCraft team's (storytold), Derek Cheung's and Tangency Labs'. Reading them is fine. On a fork, GitHub's "new pull request" link points at Derek's repository by default; don't use it.
 - **A save point comes before a change** to the site or relay: a `savepoint-YYYY-MM-DD-before-<what>` branch at the current `main`, pushed by the user. If there isn't one yet, say so before editing.
