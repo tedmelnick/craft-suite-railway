@@ -8,6 +8,11 @@
   if (window.__craftRelayLoaded) return;
   window.__craftRelayLoaded = true;
 
+  /* SolidCraft's "Try again" button, shown when its files don't arrive. The site build takes out its
+   * inline handler, which the page policy blocks (cloudflare/build_site.py), so it is wired up here. */
+  var solidRetry = document.getElementById("solidcraft_retry");
+  if (solidRetry) solidRetry.addEventListener("click", function () { location.reload(); });
+
   function dbg() {
     try { console.log.apply(console, ["[craft-relay]"].concat([].slice.call(arguments))); } catch (e) { /* ignore */ }
   }

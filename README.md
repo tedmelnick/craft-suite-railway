@@ -71,9 +71,10 @@ Cloudflare build read.
   `.github/craft-web-builds.json`).
 - **Official release of a community app:** SolidCraft, by Tangency Labs, copied the same way
   (`"owner": "tangency-labs"`). Like every app page, its page gets the bridge script tags when the
-  site is built. It also has an offline worker that checks each file's SHA-256, so
-  `cloudflare/build_site.py` and the `Dockerfile` list the page as served. Its engine is one 278 MB
-  file (about 96 MB compressed); Wrangler uploads files of up to 300 MiB to R2, so check the size
+  site is built, and its "Try again" button is rewired because our page policy blocks inline
+  handlers. It also has an offline worker that checks each file's SHA-256, so
+  `cloudflare/build_site.py` and the `Dockerfile` list the page as served. Its engine is one 301 MB
+  file (about 108 MB compressed); Wrangler uploads files of up to 300 MiB to R2, so check the size
   before updating it.
 - **Built here, modified, with the ArtCraft name removed:** DesignCraft, MaterialCraft,
   TextureCraft and PhotoCraft. Each is built from the ArtCraft team's public

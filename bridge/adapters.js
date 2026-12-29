@@ -920,7 +920,7 @@
   var solidShot = 0;
   adapters.solidcraft = {
     app: "solidcraft",
-    versions: ["0.70"],
+    versions: ["0.70", "0.77"],
     detect: function () { return PAGE_APP === "solidcraft" && typeof window.solidcraft === "object" && typeof window.solidcraft.request === "function"; },
     readOnlyCommands: ["ui.inspect", "ui.handles", "ui.selection", "ui.pick", "ui.operations", "ui.describe", "document.inspect", "document.revision",
       "document.selection", "document.list", "engine.commands", "selection.get"],

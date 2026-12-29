@@ -36,7 +36,7 @@ const change = (name, f, from, to, want) => {
 change("a relay version raised in one place is caught", "server/src/index.ts", /RELAY_VERSION = \d+/, "RELAY_VERSION = 999", /relay says/);
 change("an app updated only in the Dockerfile is caught", "Dockerfile", /GRIDCRAFT_VERSION=.*/, "GRIDCRAFT_VERSION=9.9.9", /gridcraft is 9\.9\.9/);
 change("an app its adapter doesn't accept is caught", "bridge/adapters.js", '"0.16.0-main", "0.19", "0.20"', '"0.19"', /gridcraft: its adapter/);
-change("a SolidCraft version its adapter doesn't accept is caught", "bridge/adapters.js", 'versions: ["0.70"]', 'versions: ["0.60"]', /solidcraft: its adapter/);
+change("a SolidCraft version its adapter doesn't accept is caught", "bridge/adapters.js", 'versions: ["0.70", "0.77"]', 'versions: ["0.60"]', /solidcraft: its adapter/);
 change("an app without a card is caught", "portal/portal.js", 'slug: "gridcraft"', 'slug: "gridcraftt"', /gridcraft has no card/);
 change("a wrong app count is caught", "portal/index.html", "Seventeen", "Sixteen", /portal\/index\.html doesn't say/);
 change("a version dot left behind is caught", "portal/site-version.json", /"version": "[^"]+"/, '"version": "0.0.1"', /site-version/);

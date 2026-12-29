@@ -27,7 +27,7 @@ ARG TEXTURECRAFT_VERSION=0.3.1-main-agent-fonts-nobrand
 ARG WORDCRAFT_VERSION=0.19.1
 # A community app by Tangency Labs (tangency-labs/solidcraft), not the ArtCraft team: its fetch
 # line below names the owner. Its official release has window.solidcraft.
-ARG SOLIDCRAFT_VERSION=0.70.0
+ARG SOLIDCRAFT_VERSION=0.77.0
 # The PhotoCraft web build that ships the in-page agent API (window.photocraft) is built here
 # from the ArtCraft team's public source (commit 0c72d95) plus docs/photocraft-agent-api.patch,
 # with the ArtCraft name removed from the interface (a "patchfile" entry in
@@ -45,7 +45,7 @@ ARG FILMCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/do
 ARG CRAFT_ANYTHING_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/craft-anything-web-0.3.0-v0.3.0/craft-anything-web-0.3.0.zip"
 ARG GRIDCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/gridcraft-web-0.20.0-v0.20.0/gridcraft-web-0.20.0.zip"
 ARG WORDCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/wordcraft-web-0.19.1-v0.19.1/wordcraft-web-0.19.1.zip"
-ARG SOLIDCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/solidcraft-web-0.70.0-v0.70.0/solidcraft-web-0.70.0.zip"
+ARG SOLIDCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/solidcraft-web-0.77.0-v0.77.0/solidcraft-web-0.77.0.zip"
 ARG FIGCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/figcraft-web-0.19.0-v0.19.0/figcraft-web-0.19.0.zip"
 ARG DECKCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/deckcraft-web-0.18.1-v0.18.1/deckcraft-web-0.18.1.zip"
 ARG SOUNDCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/soundcraft-web-0.21.0-v0.21.0/soundcraft-web-0.21.0.zip"
@@ -81,7 +81,7 @@ ARG FIGCRAFT_SHA256=db0ac66af79f44a65d6f797d9687b82f0318f1d8d0e82f0ed6902d487465
 ARG MATERIALCRAFT_SHA256=21780181a35e036c14604a421a4420bb68c724bdc8ab260caba4123ee50f7db7
 ARG TEXTURECRAFT_SHA256=ee20bcf556733cb3e677f04888ed6ffbff653c385172d9e8f8bf319842f5a3a3
 ARG WORDCRAFT_SHA256=4124c4979e85619f00c12129b87164c841befeffafd752ab07cfe6ddc02a051a
-ARG SOLIDCRAFT_SHA256=8169939c56a73eb402a2c26e2c24f401381677247ccf441db238fad8417b860d
+ARG SOLIDCRAFT_SHA256=bfdeb292588865a5a891cd47f78f671348bb898adc7dd85f29d7921e8f43ab4e
 
 RUN apk add --no-cache curl unzip gzip
 WORKDIR /site

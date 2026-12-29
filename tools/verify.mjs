@@ -188,6 +188,18 @@ async function checkSolidButton(page) {
   return problems;
 }
 
+// SolidCraft's "Try again" button, which only shows when its files don't arrive, still reloads the page under
+// the enforced page policy (cloudflare/build_site.py and bridge/loader.js see to it).
+async function checkSolidRetry(browser, site) {
+  const page = await openTab(browser, site.base, "/solidcraft/", WINDOW, OUT);
+  try {
+    await page.until('window.__craftRelayLoaded && document.getElementById("solidcraft_retry")', "SolidCraft's loading screen");
+    await page.eval('window.beforeRetry = true; document.getElementById("solidcraft_retry").click()');
+    await page.until('!window.beforeRetry && document.getElementById("solidcraft_canvas")', "SolidCraft's Try again button to reload the page");
+    return page.problems.filter((p) => !BROWSER_ASKS.test(p));
+  } finally { await page.close(); }
+}
+
 // ---- the site and the relay, asked directly ----
 
 const python = () => ["python3", "python", "py"].find((p) => { const t = spawnSync(p, ["-c", "print('ok')"], { encoding: "utf8" }); return t.status === 0 && t.stdout.trim() === "ok"; });
@@ -399,7 +411,7 @@ async function checkEveryApp(step, browser, site, apps) {
   const claude = await startClaude(`${site.base}/relay/mcp`);
   try {
     for (const app of apps.filter((a) => !APPS.includes(a))) await step(`${app} opens${NO_CLAUDE.has(app) ? "" : " and answers Claude"}`, async () => {
-      const problems = [];
+      const problems = app === "solidcraft" ? await checkSolidRetry(browser, site) : [];
       const page = NO_CLAUDE.has(app) ? await openTab(browser, site.base, `/${app}/`, WINDOW, OUT) : await openApp(browser, site, app, 120000);
       try {
         if (NO_CLAUDE.has(app)) await sleep(8000);

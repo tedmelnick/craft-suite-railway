@@ -25,6 +25,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GZ_EXT = (".wasm", ".js", ".mjs", ".html", ".htm", ".css", ".json", ".svg", ".txt", ".webmanifest")
 BRIDGE_TAGS = ('<script src="/bridge/config.js"></script><script src="/bridge/adapters.js"></script>'
                '<script src="/bridge/loader.js" defer></script></body>')
+# SolidCraft's "Try again" button (shown when its files don't arrive) reloads the page from an inline
+# handler, which the enforced page policy blocks. Take the handler out rather than loosen the policy;
+# bridge/loader.js makes the button work. Any other inline handler still stops the build in split_assets.py.
+SOLID_RETRY = ('<button id="solidcraft_retry" type="button" hidden onclick="location.reload()">',
+               '<button id="solidcraft_retry" type="button" hidden>')
 
 
 def apps_from_dockerfile():
@@ -109,6 +114,8 @@ def main():
         idx = os.path.join(out, app, "index.html")
         before = open(idx, "rb").read()
         html = before.decode("utf-8")
+        if app == "solidcraft":
+            html = html.replace(*SOLID_RETRY)
         if "bridge/loader.js" not in html:
             with open(idx, "w", encoding="utf-8", newline="") as f:
                 f.write(html.replace("</body>", BRIDGE_TAGS, 1))
