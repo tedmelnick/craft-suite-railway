@@ -6,6 +6,25 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.13.0] - 2026-12-29
+
+SolidCraft moves from 0.70.0 to 0.77.0. The relay is unchanged (version 7).
+
+### Changed
+
+- SolidCraft 0.77.0, the official release by Tangency Labs. New since 0.70.0: more modelling, surface
+  and drawing tools, and fixes for tools that could give a wrong part without a message.
+- SolidCraft's new "Try again" button, for when its files don't finish loading, works under the site's
+  page policy. `/verify --all` checks it.
+
+### Known problems
+
+- Some tools can still give a wrong part without a warning, above all Shell, Fillet, Chamfer and
+  Offset Face. Check the volume or a section view before you make a part. The list, with
+  workarounds, is on SolidCraft's 0.77.0 release page.
+- A saved sketch with a line or arc tangent to a spline, conic or ellipse can move when you open the
+  design. SolidCraft says so. Keep a copy of designs that matter before you open them.
+
 ## [0.12.4] - 2026-12-25
 
 A few small fixes. The relay is unchanged (version 7).
