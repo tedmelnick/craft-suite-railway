@@ -10,7 +10,7 @@ FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c60
 ARG PHOTOCRAFT_VERSION=0.5.0-main4-nobrand
 ARG LIGHTCRAFT_VERSION=0.23.0
 ARG PDFCRAFT_VERSION=0.21.1
-ARG VECTORCRAFT_VERSION=0.24.1
+ARG VECTORCRAFT_VERSION=0.27.0
 ARG FILMCRAFT_VERSION=0.21.1
 ARG EFFECTCRAFT_VERSION=0.27.0
 # Additional ArtCraft-launcher apps. All but Craft Anything have the in-page agent API
@@ -40,7 +40,7 @@ ARG SOLIDCRAFT_VERSION=0.77.0
 # GitHub's downloads are flaky at times, so each file is retried for ~10 minutes,
 # switching between a mirror and the original upstream copy.
 ARG LIGHTCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/lightcraft-web-0.23.0-v0.23.0/lightcraft-web-0.23.0.zip"
-ARG VECTORCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/vectorcraft-web-0.24.1-v0.24.1/vectorcraft-web-0.24.1.zip"
+ARG VECTORCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/vectorcraft-web-0.27.0-v0.27.0/vectorcraft-web-0.27.0.zip"
 ARG FILMCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/filmcraft-web-0.21.1-v0.21.1/filmcraft-web-0.21.1.zip"
 ARG CRAFT_ANYTHING_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/craft-anything-web-0.3.0-v0.3.0/craft-anything-web-0.3.0.zip"
 ARG GRIDCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/gridcraft-web-0.20.0-v0.20.0/gridcraft-web-0.20.0.zip"
@@ -68,7 +68,7 @@ ARG TEXTURECRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases
 ARG PHOTOCRAFT_SHA256=242f3bd624c759115cfa94cff7a95fd27d6c866d8fcf7b4a246b7627e949c89b
 ARG LIGHTCRAFT_SHA256=faacfa9880e271130ddb2fa7f732a0fa5c9a10ce9cabe1b9aa8b193b4e60ed27
 ARG PDFCRAFT_SHA256=fe9708d46af191aebb56f70eb32cf8b112b0b9452d17ae6ba3a8c4a8665fe748
-ARG VECTORCRAFT_SHA256=de31befd175476f252e3563b4b1fdc6c887d5842b33fb7d1f5fdf007dc7633aa
+ARG VECTORCRAFT_SHA256=81f4c83d5f81a8db4a306624039a87a02093dea60cdbd9a9368bf2dafefe2c37
 ARG FILMCRAFT_SHA256=76ac2218397c3a1452dd3b9c7f434be1040820e9d4eff0d6c25f272276200854
 ARG EFFECTCRAFT_SHA256=1ab5e26e1aee316f7bb7e8a2cdadcdec8cbf7f2d6f1f1f273c57b89e9d1b2cce
 ARG CADCRAFT_SHA256=196dcb94489b088079790378ee331765d7abf4738da262563ceb08019b408ee3

@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import worker from "../../cloudflare/worker.js";
 
@@ -75,7 +75,10 @@ function split(html, extra = {}) {
   writeFileSync(join(site, "index.html"), "<p>main</p>");
   writeFileSync(join(site, "guide", "index.html"), "<p>guide</p>");
   writeFileSync(join(site, "photocraft", "index.html"), html);
-  for (const [name, text] of Object.entries(extra)) writeFileSync(join(site, "photocraft", name), text);
+  for (const [name, text] of Object.entries(extra)) {
+    const f = join(site, "photocraft", name);
+    mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text);
+  }
   const run = spawnSync(python, ["-I", here("cloudflare/split_assets.py"), site, out], { encoding: "utf8" });
   if (run.status !== 0) return { error: run.stderr };
   const rules = {};
@@ -88,11 +91,23 @@ function split(html, extra = {}) {
 const cached = async (p) => (await ask(p)).headers.get("Cache-Control");
 ok("SolidCraft: only its content-hashed files are cached for a year, never its offline worker",
   /immutable/.test(await cached("/solidcraft/solidcraft-web-115cee24b000d1af_bg.wasm")) && (await cached("/solidcraft/sw.js")) === "no-cache" && (await cached("/solidcraft/compute-worker.js")) === "no-cache");
+// Upstream asks for this: the page refuses an old plug-in worker, and plug-ins then stop working.
+const VECTOR = { hashed: ["vectorcraft-web-f7e54b34a5fef7fa.js", "vectorcraft-web-f7e54b34a5fef7fa_bg.wasm", "snippets/eframe-d31a8450ea12dfc1/inline0.js"], plain: ["vectorcraft-plugin-worker.js", "vectorcraft-plugin-worker_loader.js", "vectorcraft-plugin-worker_bg.wasm"] };
+for (const n of [...VECTOR.hashed, ...VECTOR.plain]) files[`vectorcraft/${n}`] = "x";
+const each = async (names, want) => { for (const n of names) if (!want(await cached(`/vectorcraft/${n}`))) return n; return ""; };
+let wrong = await each(VECTOR.hashed, (c) => /immutable/.test(c)) || await each(VECTOR.plain, (c) => c === "no-cache");
+ok("VectorCraft: its hashed files are cached for a year, its plug-in worker is checked each time", !wrong, wrong);
+const long = readFileSync(here("nginx/templates/default.conf.template"), "utf8").match(/location ~ (\S+) \{\s*add_header Cache-Control "public, max-age=31536000, immutable"/)?.[1];
+wrong = VECTOR.hashed.find((n) => !new RegExp(long).test(`/vectorcraft/${n}`)) || VECTOR.plain.find((n) => new RegExp(long).test(`/vectorcraft/${n}`));
+ok("... nginx agrees", !!long && !wrong, wrong || long);
 const sha = (s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
 const A = "\n  import x from './a.js';\n  if (1 < 2 && '</p>') x();\n", B = " window.two = 'é'; ";
 const page = (a = A) => `<!doctype html><html><head><script type="module">${a}</script></head><body><p>hi</p><script>${B}</script><script src="/bridge/loader.js" defer></script></body></html>`;
 
 let s = split(page());
+const vector = split(page(), Object.fromEntries([...VECTOR.hashed, ...VECTOR.plain].map((n) => [`../vectorcraft/${n}`, "x"]))).rules ?? {};
+wrong = VECTOR.hashed.find((n) => !vector[`/vectorcraft/${n}`]) || VECTOR.plain.find((n) => vector[`/vectorcraft/${n}`]);
+ok("... and so does _headers", !wrong, wrong);
 const csp = (path) => s.rules?.[path]?.find((l) => l.startsWith("Content-Security-Policy: ")) ?? "";
 ok("app page: an enforced policy on /app/ and /app/index.html", !!csp("/photocraft/") && csp("/photocraft/") === csp("/photocraft/index.html"), s.error);
 ok("app page: the report-only policy is taken off", s.rules?.["/photocraft/"]?.includes("! Content-Security-Policy-Report-Only"));

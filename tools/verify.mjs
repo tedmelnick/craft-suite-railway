@@ -406,6 +406,24 @@ async function checkApps(step, browser, site, relay) {
   }
 }
 
+// VectorCraft checks and runs plug-ins in a worker, whose files keep their names from version to version: a
+// browser has to ask for them each time. The worker answers once its .wasm runs, so the page policy allows it.
+async function checkPluginWorker(page) {
+  const said = await page.eval(`(async () => {
+    for (const f of ["vectorcraft-plugin-worker_loader.js", "vectorcraft-plugin-worker.js", "vectorcraft-plugin-worker_bg.wasm"]) {
+      const r = await fetch(f, { method: "HEAD" });
+      if (!r.ok || /immutable|max-age=[1-9]/.test(r.headers.get("cache-control") || "")) return f + ": " + r.status + ", " + r.headers.get("cache-control");
+    }
+    return await new Promise((done) => {
+      const w = new Worker("vectorcraft-plugin-worker_loader.js");
+      const end = (t) => { w.terminate(); done(t); };
+      w.onmessage = () => end(""); w.onerror = (e) => end("it failed: " + (e.message || "blocked"));
+      setTimeout(() => end("it didn't answer in 20 seconds"), 20000);
+    });
+  })()`);
+  return said ? [`the plug-in worker: ${said}`] : [];
+}
+
 // EffectCraft holds one project. Opening another, by any way Claude has, would lose it for good.
 async function checkProjectKept(claude, page, session) {
   const problems = [], run = (command, params = {}) => claude.ask("run_command", { command, params, session });
@@ -445,6 +463,7 @@ async function checkEveryApp(step, browser, site, apps) {
           if (session) for (const end = Date.now() + 240000; Date.now() < end; await sleep(3000)) { list = await claude.ask("list_commands", { session }); if (list.ok || !/still loading|not running yet|not ready/i.test(list.text)) break; }
           if (!list.ok || list.text.length < 200) problems.push(`no command list: ${list.text.slice(0, 200)}`);
           else if (app === "effectcraft") problems.push(...await checkProjectKept(claude, page, session));
+          else if (app === "vectorcraft") problems.push(...await checkPluginWorker(page));
           await inPanel(page, 'r.querySelector(".fab").click()');
         }
         await page.picture(`app-${app}`);

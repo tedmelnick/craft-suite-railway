@@ -6,6 +6,22 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.15.0] - 2026-12-30
+
+VectorCraft moves from 0.24.1 to 0.27.0. The relay restarts, but it is unchanged (version 8).
+
+### Changed
+
+- VectorCraft 0.27.0, the official release. New since 0.24.1: many more Repeater layouts, a bigger Create
+  Font, an SVG Source panel, smoother typing and dragging, and fixes for opening and exporting files.
+- Saved `.vectorcraft` files now include a preview picture by default, so they are a little bigger.
+- Its download is more than twice as big (about 86 MB compressed, up from 37 MB), so the first visit takes longer.
+
+### Fixed
+
+- VectorCraft's plug-in files keep the same names in every version, so the site now has browsers check them
+  each time. Otherwise a browser could keep an old one for a year, and plug-ins would stop working.
+
 ## [0.14.1] - 2026-12-30
 
 Claude can no longer replace the project you have open in EffectCraft. The relay changes to
