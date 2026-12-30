@@ -6,6 +6,22 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.14.0] - 2026-12-30
+
+EffectCraft moves from 0.22.0 to 0.27.0. The relay is unchanged (version 7).
+
+### Changed
+
+- EffectCraft 0.27.0, the official release. New since 0.22.0: better recovery when the graphics card
+  has a problem, more reliable exports, fixes for MPEG video, faster previews, easier 3D work in the
+  viewer, and closer matches when opening After Effects projects.
+- Its download is bigger (about 33 MB compressed, up from 22 MB), so the first visit takes a little longer.
+
+### Known problems
+
+- In a composition larger than about 8.4 megapixels (4096 × 2160, for example) with an adjustment
+  layer, EffectCraft may stop using the graphics card until you reload, and draw more slowly.
+
 ## [0.13.0] - 2026-12-29
 
 SolidCraft moves from 0.70.0 to 0.77.0. The relay is unchanged (version 7).
