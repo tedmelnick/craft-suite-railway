@@ -123,12 +123,15 @@ try {
   ok("oversized image refused", r.json?.result?.isError === true && (r.json?.result?.content?.[0]?.text ?? "").includes("1 MB"), r.text.slice(0, 150));
 
   // 7b. get_file cap + send_file validation
-  const smallCall = mcp({ jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "get_file", arguments: { path: "/captions.srt" } } });
+  // Exactly as many bytes as asked for: the padding at the end of base64 text isn't part of the file.
+  const captions = Buffer.from("1\n00:00:01,000 --> 00:00:02,000\nhello captions\n");
+  const smallCall = mcp({ jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "get_file", arguments: { path: "/captions.srt", max_bytes: captions.length } } });
   await new Promise((res) => { const iv = setInterval(() => { if (requests.length >= 3) { clearInterval(iv); res(); } }, 20); setTimeout(res, 3000); });
-  ws.send(JSON.stringify({ type: "response", id: requests[2].id, ok: true, result: { base64: Buffer.from("1\n00:00:01,000 --> 00:00:02,000\nhello captions\n").toString("base64"), kind: "application/x-subrip" } }));
+  ws.send(JSON.stringify({ type: "response", id: requests[2].id, ok: true, result: { base64: captions.toString("base64"), kind: "application/x-subrip" } }));
   r = await smallCall;
   const contents = r.json?.result?.content ?? [];
   ok("get_file returns summary + resource blob", contents.length === 2 && contents[0]?.type === "text" && contents[1]?.type === "resource" && contents[1]?.resource?.blob, JSON.stringify(contents).slice(0, 150));
+  ok("get_file gives the exact size", captions.length % 3 !== 0 && contents[0]?.text?.includes(` ${captions.length} bytes`), contents[0]?.text);
   const bigCall = mcp({ jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "get_file", arguments: { path: "/big.wav" } } });
   await new Promise((res) => { const iv = setInterval(() => { if (requests.length >= 4) { clearInterval(iv); res(); } }, 20); setTimeout(res, 3000); });
   ws.send(JSON.stringify({ type: "response", id: requests[3].id, ok: true, result: { base64: "A".repeat(1_400_000) } }));

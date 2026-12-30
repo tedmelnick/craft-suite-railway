@@ -34,7 +34,7 @@ function store(init = {}) { const m = new Map(Object.entries(init)); return { ge
  *  "refuse" (closed before opening), "full" (opens, then closed), "wrong" (opens, then
  *  "wrong bridge token"; "wrong-quiet" loses the close reason, as some proxies do)
  *  or a relayVersion to welcome with. waits collects the reconnect delays asked for. */
-async function openPage(relay, { local = {}, session = {}, elements = {} } = {}) {
+async function openPage(relay, { local = {}, session = {}, elements = {}, app = "lightcraft", api = { command: async () => "{}" } } = {}) {
   const urls = [], sockets = [], waits = [];
   class WS {
     constructor(url) {
@@ -58,13 +58,13 @@ async function openPage(relay, { local = {}, session = {}, elements = {} } = {})
   }
   const body = new El("body");
   const document = { body, hidden: false, createElement: (t) => new El(t), createTextNode: (t) => { const e = new El("#text"); e._text = t; return e; }, addEventListener() {}, querySelector: () => null, getElementById: (id) => elements[id] ?? null };
-  const location = { pathname: "/lightcraft/", search: "", hash: "", origin: "https://suite.example", host: "suite.example" };
-  const window = { addEventListener() {}, lightcraft: { command: async () => "{}" }, CRAFT_RELAY: { url: "/relay" } };
+  const location = { pathname: `/${app}/`, search: "", hash: "", origin: "https://suite.example", host: "suite.example" };
+  const window = { addEventListener() {}, [app]: api, [`${app}Load`]: { readyMs: 1 }, CRAFT_RELAY: { url: "/relay" } };
   const localStorage = store(local), sessionStorage = store(session);
   // Reconnects normally wait a second or more; shorten long waits so several fit in a test.
   const quick = (f, ms) => { if (ms >= 1000) waits.push(ms); return setTimeout(f, ms >= 1000 ? 5 : ms); };
   vm.runInNewContext(adapters + "\n" + loader, { window, document, location, localStorage, sessionStorage, WebSocket: WS, setTimeout: quick, clearTimeout, setInterval: () => 0, clearInterval() {},
-    fetch: async () => ({ json: async () => ({ lightcraft: "v0.22.0" }) }), console: { log() {} }, performance, URL, URLSearchParams, atob, btoa, TextEncoder, Blob, HTMLAnchorElement: class {},
+    fetch: async () => ({ json: async () => ({ lightcraft: "v0.22.0", effectcraft: "v0.27.0" }) }), console: { log() {} }, performance, URL, URLSearchParams, atob, btoa, TextEncoder, Blob, HTMLAnchorElement: class {},
     indexedDB: { open: () => ({}) }, BroadcastChannel: class { postMessage() {} }, encodeURIComponent, decodeURIComponent });
   await tick();
   const btn = (t) => body.find((e) => e.tagName === "button" && e._text === t);
@@ -161,6 +161,25 @@ await tick(60);
 const answer = p.sockets[0].sent.find((m) => m.type === "response");
 ok("blocked after connecting: answers at once with the reason", answer?.ok === false && /already open/.test(answer.error), JSON.stringify(answer));
 ok("blocked after connecting: disconnects and stays disconnected", p.sockets[0].readyState === 3 && p.urls.length === 1 && /not connected/.test(p.body.textContent));
+
+// A relay that doesn't know the rules (old, or misbehaving) passes on what would replace EffectCraft's open project.
+const ran = [], given = [];
+p = await openPage(() => 7, { app: "effectcraft", api: { execute: async (c) => { ran.push(c); }, addFile: async (f, n) => { given.push(n); } } });
+await p.connect("/relay");
+const tell = async (id, tool, args) => { p.sockets[0].onmessage({ data: JSON.stringify({ type: "request", id, tool, args }) }); await tick(40); return p.sockets[0].sent.find((m) => m.type === "response" && m.id === id); };
+let said = await tell("e1", "put_file", { name: "a.ecproj", base64: "YQ==", url: null });
+ok("the page itself refuses an .ecproj", said?.ok === false && /replaces the open project/.test(said.error) && !given.length, JSON.stringify(said));
+said = await tell("e2", "put_file", { name: null, base64: null, url: "https://shelf/a.ecproj" });
+ok("... from the shelf too", said?.ok === false && /replaces the open project/.test(said.error), JSON.stringify(said));
+said = await tell("e2b", "put_file", { name: null, base64: null, url: "https://shelf/a.ecp\troj" });
+ok("... and under an address that only reads as one once it is parsed", said?.ok === false && /replaces the open project/.test(said.error), JSON.stringify(said));
+await tell("e2c", "put_file", { name: null, base64: null, url: "https://x.example/clips/a%20b.png?sig=/c.ecproj2" });
+ok("... while other files arrive under their own name", given.join() === "a b.png", given.join());
+await tell("e2d", "put_file", { name: null, base64: null, url: "https://x.example/100%.png" });
+await tell("e2e", "put_file", { name: null, base64: null, url: "https://x.example/" });
+ok("... a stray % in it is kept, and an address without one gives a plain name", given.slice(1).join() === "100%.png,download", given.join());
+said = await tell("e3", "run_batch", { commands: [{ command: "comp.new" }, { command: "file.open", params: { path: "/a.ecproj" } }] });
+ok("... and a batch that opens a project, before any of it runs", said?.ok === false && /denylist/.test(said.error) && !ran.length, JSON.stringify(said));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

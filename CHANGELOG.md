@@ -6,6 +6,27 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.14.1] - 2026-12-30
+
+Claude can no longer replace the project you have open in EffectCraft. The relay changes to
+version 8. If you run your own relay, update it: the ⦿ panel tells you when it is behind.
+
+### Changed
+
+- EffectCraft: the relay and the page refuse everything that swaps your open project for another one,
+  because undo can't bring it back: opening a project, a recent project or the demo project, starting
+  one from a template, sending in an `.ecproj` file, and scripts that open or start a project. Claude can still add a project to the
+  open one, and you can undo that.
+- VectorCraft: Claude can't delete the sets in the Actions panel, because undo can't bring them back. The
+  same goes for clearing, replacing or resetting them, commands that come with a later VectorCraft.
+  Adding a fresh copy of the default set is still allowed.
+- WordCraft: Claude can't delete your default template (a command that comes with WordCraft 0.22).
+
+### Fixed
+
+- `get_file` counted one or two bytes too many for most files, so it showed the wrong size and refused a
+  file that was exactly at the limit.
+
 ## [0.14.0] - 2026-12-30
 
 EffectCraft moves from 0.22.0 to 0.27.0. The relay is unchanged (version 7).

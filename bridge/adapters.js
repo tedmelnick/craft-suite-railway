@@ -86,8 +86,10 @@
     /presets?\w*\.(delete|remove)|(delete|remove)\w*preset|(^|[.:])templates\.delete/,
   ];
   var DENY_APP = {
-    effectcraft: /(^|[.:])file\.newproject$/,
+    effectcraft: /(^|[.:])(file\.(newproject|opendemoproject|open|openrecent)|templates\.create)$|^app\.(open|newproject)$/,
     texturecraft: /(^|[.:])file\.new$/,
+    vectorcraft: /(^|[.:])ui\.actionset\.(clear|reset|replace|delete)$/,
+    wordcraft: /(^|[.:])defaults\.reset$/,
     solidcraft: /(^|[.:])(file\.(open_in_easyprint|trash)|doc\.recovery_discard|document\.import|settings\.profile\.delete)$|(^|[.:])(ui\.(agent_chat|menupick|intent)$|assistant\.)/
   };
   function appParams(c, p, app) {
@@ -99,19 +101,35 @@
     }
     return null;
   }
+  function addsOnly(c, params, app) {
+    return app === "vectorcraft" && /(^|[.:])ui\.actionset\.reset$/.test(c) &&
+      !!params && typeof params === "object" && !Array.isArray(params) && params.mode === "append";
+  }
   var ID_KEYS = { command: 1, commandid: 1, cmd: 1, id: 1, method: 1 }, LIST_KEYS = { commands: 1, steps: 1 };
   var SCRIPT_COMMAND = /(^|[._:])(script|lisp)([._]|$)|scripts?\.browse|(run|new|install|check)script|(^|[.:])cmdline\.|plugin\.run/;
   var COMMAND_LINE = /(^|[.:])cmdline\.|^(control:)?script$/;
   function scriptKind(c) { return COMMAND_LINE.test(c) ? "line" : SCRIPT_COMMAND.test(c) ? "text" : false; }
-  function deniedId(cmd, app) {
+  function deniedId(cmd, app, params) {
     var c = String(cmd == null ? "" : cmd).trim().toLowerCase(), i;
     for (i = 0; i < DENY.length; i++) if (c.indexOf(DENY[i]) !== -1) return DENY[i];
     for (i = 0; i < DENY_RULES.length; i++) if (DENY_RULES[i].test(c)) return c;
-    return Object.prototype.hasOwnProperty.call(DENY_APP, app) && DENY_APP[app].test(c) ? c : null;
+    return Object.prototype.hasOwnProperty.call(DENY_APP, app) && DENY_APP[app].test(c) && !addsOnly(c, params, app) ? c : null;
+  }
+  /* A file on its way in: EffectCraft opens a dropped .ecproj in place of the open project, for good. */
+  function deniedImport(name, url, app) {
+    if (app !== "effectcraft") return null;
+    var names = typeof name === "string" && name ? [name] : [], i;
+    if (!names.length && typeof url === "string") {
+      names = [url, url.split(/[?#]/)[0]];
+      try { var u = new URL(url); names.push(u.href, u.pathname); } catch (e) { /* not an address */ }
+      for (i = names.length - 1; i >= 0; i--) { try { names.push(decodeURIComponent(names[i])); } catch (e) { /* not encoded */ } }
+    }
+    for (i = 0; i < names.length; i++) if (/\.ecproj\s*$/i.test(names[i])) return "an .ecproj file replaces the open project";
+    return null;
   }
   function denied(cmd, params, app) {
     app = app || "";
-    var outer = deniedId(cmd, app);
+    var outer = deniedId(cmd, app, params);
     if (outer) return outer;
     var c = String(cmd == null ? "" : cmd).trim().toLowerCase();
     var how = appParams(c, params && typeof params === "object" && !Array.isArray(params) ? params : {}, app);
@@ -164,11 +182,17 @@
     return null;
   }
   function deniedScript(text, app, kind) {
-    var texts = [text], i, j;
+    var texts = [text], i;
     if (text.length >= 8 && text.length % 4 === 0 && /^[A-Za-z0-9+/]+=*$/.test(text)) { try { texts.push(atob(text)); } catch (e) { /* not base64 */ } }
     for (i = 0; i < texts.length; i++) {
-      var t = texts[i], ids = t.match(/[A-Za-z]\w*(?:\s*\.\s*\w+)+/g) || [];
-      for (j = 0; j < ids.length; j++) { var hit = deniedId(ids[j].replace(/\s+/g, ""), app); if (hit) return hit; }
+      var t = texts[i], find = /[A-Za-z]\w*(?:\s*\.\s*\w+)+/g, id;
+      while ((id = find.exec(t))) {
+        var name = id[0].replace(/\s+/g, "");
+        // In an EffectCraft script, file.open("r") reads a text file. The command is always quoted.
+        if (app === "effectcraft" && /^file\.open$/i.test(name) && /^\s*\(/.test(t.slice(find.lastIndex))) continue;
+        var hit = deniedId(name, app);
+        if (hit) return hit;
+      }
       var m = t.match(/\]\s*\.\s*(quit|close|revert)\b/i) || t.match(/["'`]\s*[_.]*(quit|exit|close|closeall|revert)\s*["'`]/i) ||
         t.match(kind === "line" ? /(?:^|[\s;(])[_.'-]*(quit|exit|close|closeall)(?=$|[\s;)])/i : /(?:^|[\r\n;])\s*(quit|exit|close|closeall)\s*(?=$|[\r\n;])/i);
       if (m) return m[1].toLowerCase() + " in script or command-line text" + (kind === "line" && /^close$/i.test(m[1]) ? "; to close a polyline type c instead" : "");
@@ -291,8 +315,17 @@
     importFile: function (args) {
       // window.effectcraft.addFile accepts a URL string or a File (verified).
       var nr = this.notReady(); if (nr) return Promise.reject(new Error(nr));
-      if (args.url) return window.effectcraft.addFile(args.url, args.name || undefined);
-      return window.effectcraft.addFile(window.CraftRelayFileKit.toFile(args.name, args.base64));
+      // Every import ends here with the name the app will see, so this is the check that counts.
+      var name = args.name || "";
+      if (!name) {
+        try { name = new URL(args.url).pathname.split("/").pop(); } catch (e) { /* no usable name */ }
+        try { name = decodeURIComponent(name).split("/").pop(); } catch (e) { /* a stray %: keep it as written */ }
+        name = name || "download";
+      }
+      var no = deniedImport(name, null, "effectcraft");
+      if (no) return Promise.reject(new Error("put_file refused in the page: " + no));
+      if (args.url) return window.effectcraft.addFile(args.url, name);
+      return window.effectcraft.addFile(window.CraftRelayFileKit.toFile(name, args.base64));
     }
   };
 
@@ -1013,4 +1046,5 @@
   };
 
   window.CraftRelayDenied = denied;
+  window.CraftRelayDeniedImport = deniedImport;
 })();

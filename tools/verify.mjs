@@ -406,6 +406,27 @@ async function checkApps(step, browser, site, relay) {
   }
 }
 
+// EffectCraft holds one project. Opening another, by any way Claude has, would lose it for good.
+async function checkProjectKept(claude, page, session) {
+  const problems = [], run = (command, params = {}) => claude.ask("run_command", { command, params, session });
+  const made = await run("comp.new", { name: "Verify keep", width: 320, height: 240, duration: 1, frameRate: 24 });
+  if (!made.ok) return [`it couldn't make a composition: ${made.text.slice(0, 200)}`];
+  const saved = await run("file.saveCopy", { path: "/verify.ecproj" });
+  if (!saved.ok) problems.push(`it couldn't save a copy: ${saved.text.slice(0, 200)}`);
+  for (const [command, params] of [["file.open", { path: "/verify.ecproj" }], ["file.openRecent", { index: 0 }], ["file.openDemoProject", {}], ["templates.create", { id: "lower-third" }], ["script.run", { code: "app.newProject()" }]]) {
+    const r = await run(command, params);
+    if (r.ok || !/denylist/.test(r.text)) problems.push(`${command} wasn't refused: ${r.text.slice(0, 160)}`);
+  }
+  const put = await claude.ask("put_file", { name: "verify.ecproj", base64: "YQ==", session });
+  if (put.ok || !/replaces the open project/.test(put.text)) problems.push(`put_file of an .ecproj wasn't refused: ${put.text.slice(0, 160)}`);
+  if (!await page.eval('!!window.CraftRelayDeniedImport("a.ecproj", null, "effectcraft")')) problems.push("the page's own copy of the rules lets an .ecproj in");
+  if (!/Verify keep/.test((await run("project.summary")).text)) problems.push("the open project was lost");
+  // The way that is left has to work: it adds to the open project.
+  const added = await run("file.importProject", { path: "/verify.ecproj" });
+  if (!added.ok) problems.push(`file.importProject doesn't work: ${added.text.slice(0, 200)}`);
+  return problems;
+}
+
 // --all: every other app opens, connects and lists its commands. One at a time, because some are large.
 async function checkEveryApp(step, browser, site, apps) {
   const claude = await startClaude(`${site.base}/relay/mcp`);
@@ -423,6 +444,7 @@ async function checkEveryApp(step, browser, site, apps) {
           // EffectCraft shows the button long before it can answer: up to a few minutes when the processor draws.
           if (session) for (const end = Date.now() + 240000; Date.now() < end; await sleep(3000)) { list = await claude.ask("list_commands", { session }); if (list.ok || !/still loading|not running yet|not ready/i.test(list.text)) break; }
           if (!list.ok || list.text.length < 200) problems.push(`no command list: ${list.text.slice(0, 200)}`);
+          else if (app === "effectcraft") problems.push(...await checkProjectKept(claude, page, session));
           await inPanel(page, 'r.querySelector(".fab").click()');
         }
         await page.picture(`app-${app}`);

@@ -480,6 +480,12 @@
       reply(m.id, false, "read-only mode is on: imports are blocked");
       return;
     }
+    var noImport = tool === "put_file" && window.CraftRelayDeniedImport && window.CraftRelayDeniedImport(args.name, args.url, APP);
+    if (noImport) {
+      pushLog({ t: Date.now(), tool: "put_file:" + (args.name || ""), err: "denylist" });
+      reply(m.id, false, "put_file refused in the page: " + noImport + ". The user can open it in the app.");
+      return;
+    }
     var shelfIn = tool === "put_file" ? shelfName(args.url) : null;          // shelf -> app
     var shelfOut = tool === "send_file" ? shelfName(args.url) : null;        // app -> shelf
     var shelfRead = tool === "get_file" ? shelfName(args.path) : null;       // shelf -> conversation
@@ -574,7 +580,7 @@
    * relays from before that send none, which counts as 1. This file is served by
    * the site, so it always knows the newest relay. Bump RELAY_LATEST with every
    * relay change; raise RELAY_REQUIRED only when an older relay would actually fail. */
-  var RELAY_LATEST = 7, RELAY_REQUIRED = 1;
+  var RELAY_LATEST = 8, RELAY_REQUIRED = 1;
   var relayEl, fabEl;
   // The dot on the ⦿ button: something in the panel needs the user.
   var flags = {};

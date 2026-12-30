@@ -10,6 +10,11 @@ const FILE_MAX_BYTES = 512 * 1024; // default cap for base64 file payloads
 const FILE_MAX_BYTES_HARD = 2 * 1024 * 1024; // never inline more than this
 const PUT_FILE_MAX_B64 = 8 * 1024 * 1024; // max encoded size for put_file imports
 
+/** The size of what base64 text holds, without decoding it: the padding at its end isn't data. */
+export function decodedSize(base64: string): number {
+  return Math.floor((base64.length * 3) / 4) - (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
+}
+
 function textResult(text: string) {
   return { content: [{ type: "text" as const, text }] };
 }
@@ -119,7 +124,7 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
         | { error: string };
       log("tool", { tool: "get_image", app: tab.app, tab: tab.sessionId, ok: !("error" in result) });
       if ("error" in result) return errResult(result.error);
-      const bytes = Math.floor((result.base64.length * 3) / 4);
+      const bytes = decodedSize(result.base64);
       if (bytes > IMAGE_MAX_BYTES) return errResult(`preview is ${bytes} bytes after page-side downscaling; refusing to send over the 1 MB cap`);
       return { content: [{ type: "image" as const, data: result.base64, mimeType: result.mime ?? "image/png" }] };
     }
@@ -196,7 +201,7 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
       // File paths and names can be personal (document titles), so they aren't logged.
       log("tool", { tool: "get_file", app: tab.app, tab: tab.sessionId, ok });
       if (!ok) return errResult(result.error);
-      const bytes = Math.floor((result.base64.length * 3) / 4);
+      const bytes = decodedSize(result.base64);
       if (bytes > cap) {
         return errResult(`${path} is ${bytes} bytes (cap ${cap}). Use send_file (the shared shelf, or a site in SEND_ALLOW_HOSTS) instead of inlining it.`);
       }
@@ -280,6 +285,8 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
         }
       }
       const tab = registry.resolveTarget(session);
+      const refused = denylist.checkImport(name, url, tab.app);
+      if (refused) return errResult(`put_file refused: ${refused}, unsaved changes and undo history included. The user can open it in the app. To add it to the open project instead, put the file under another name (project.bin), then run file.importProject with that path.`);
       try {
         const result = (await registry.call(tab.sessionId, "put_file", {
           name: name ?? null, base64: base64 ?? null, url: url ?? null, allowListed,

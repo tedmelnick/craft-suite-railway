@@ -46,8 +46,14 @@ const RULES: RegExp[] = [
 
 /** Commands that lose work only in one app (elsewhere the same id is harmless). */
 const APP_RULES: Record<string, RegExp> = {
-  effectcraft: /(^|[.:])file\.newproject$/,   // replaces the open project, no undo
-  texturecraft: /(^|[.:])file\.new$/,         // same
+  // These replace the open project, unsaved changes and undo history included. The app.* ones are
+  // their spellings in script text. Found by running every EffectCraft 0.27 command, so look again when it
+  // is updated. file.importProject adds a project to the open one and can be undone.
+  effectcraft: /(^|[.:])(file\.(newproject|opendemoproject|open|openrecent)|templates\.create)$|^app\.(open|newproject)$/,
+  texturecraft: /(^|[.:])file\.new$/,         // replaces the open project, no undo
+  // Every set in the Actions panel, or the chosen ones, gone with no undo step (see addsOnly).
+  vectorcraft: /(^|[.:])ui\.actionset\.(clear|reset|replace|delete)$/,
+  wordcraft: /(^|[.:])defaults\.reset$/,      // deletes the user's Normal template
   // file.open_in_easyprint uploads the model to an outside company; the Assistant can be pointed at
   // an outside service and told to act without asking; ui.menuPick (which takes a menu label) and
   // ui.intent press things by name, past these rules; the rest lose saved files or work for good.
@@ -67,6 +73,12 @@ function appParams(c: string, p: Record<string, unknown>, app: string): string |
   return null;
 }
 
+/** VectorCraft's Reset Actions in append mode only adds a set, so it is allowed. */
+function addsOnly(c: string, params: unknown, app: string): boolean {
+  return app === "vectorcraft" && /(^|[.:])ui\.actionset\.reset$/.test(c)
+    && !!params && typeof params === "object" && !Array.isArray(params) && (params as Record<string, unknown>).mode === "append";
+}
+
 const ID_KEYS = new Set(["command", "commandid", "cmd", "id", "method"]);
 const LIST_KEYS = new Set(["commands", "steps"]);
 const SCRIPT_COMMAND = /(^|[._:])(script|lisp)([._]|$)|scripts?\.browse|(run|new|install|check)script|(^|[.:])cmdline\.|plugin\.run/;
@@ -82,18 +94,26 @@ export class Denylist {
   }
 
   /** Checks one command id. Returns what matched, or null if it is allowed. */
-  check(command: string, app = ""): string | null {
+  check(command: string, app = "", params: unknown = null): string | null {
     const c = String(command ?? "").trim().toLowerCase();
     const hit = DEFAULT_PATTERNS.find((p) => c.includes(p)) ?? this.extra.find((p) => c.includes(p));
     if (hit) return hit;
     if (RULES.some((r) => r.test(c))) return c;
     const own = Object.hasOwn(APP_RULES, app) ? APP_RULES[app] : null;
-    return own?.test(c) ? c : null;
+    if (!own?.test(c) || addsOnly(c, params, app)) return null;
+    return app === "effectcraft" && /open(recent)?$/.test(c) ? `${c}; file.importProject adds a project to the open one instead` : c;
+  }
+
+  /** Checks a file on its way into an app. EffectCraft opens a dropped .ecproj in place of the
+   *  open project, for good. Every other file type is added to what is open. */
+  checkImport(name: unknown, url: unknown, app = ""): string | null {
+    if (app !== "effectcraft") return null;
+    return importNames(name, url).some((n) => /\.ecproj\s*$/i.test(n)) ? "an .ecproj file replaces the open project" : null;
   }
 
   /** Checks a command and everything its parameters would run. */
   checkCall(command: string, params: unknown, app = ""): string | null {
-    const outer = this.check(command, app);
+    const outer = this.check(command, app, params);
     if (outer) return outer;
     const c = String(command ?? "").trim().toLowerCase();
     const how = appParams(c, params && typeof params === "object" && !Array.isArray(params) ? params as Record<string, unknown> : {}, app);
@@ -150,7 +170,9 @@ export class Denylist {
     if (text.length >= 8 && text.length % 4 === 0 && /^[A-Za-z0-9+/]+=*$/.test(text)) texts.push(Buffer.from(text, "base64").toString("latin1"));
     for (const t of texts) {
       for (const m of t.matchAll(/[A-Za-z]\w*(?:\s*\.\s*\w+)+/g)) {
-        const hit = this.check(m[0].replace(/\s+/g, ""), app);
+        const id = m[0].replace(/\s+/g, "");
+        if (opensTextFile(id, t.slice(m.index + m[0].length), app)) continue;
+        const hit = this.check(id, app);
         if (hit) return hit;
       }
       const m = t.match(/\]\s*\.\s*(quit|close|revert)\b/i) ?? t.match(/["'`]\s*[_.]*(quit|exit|close|closeall|revert)\s*["'`]/i)
@@ -159,6 +181,21 @@ export class Denylist {
     }
     return null;
   }
+}
+
+/** In an EffectCraft script, file.open("r") is how a script reads a text file. The command is always quoted. */
+function opensTextFile(id: string, rest: string, app: string): boolean {
+  return app === "effectcraft" && /^file\.open$/i.test(id) && /^\s*\(/.test(rest);
+}
+
+/** The names a file could arrive under: the one given, or else what its address ends with. */
+function importNames(name: unknown, url: unknown): string[] {
+  if (typeof name === "string" && name) return [name];
+  if (typeof url !== "string") return [];
+  const ends = [url, url.split(/[?#]/)[0]];
+  // Reading an address drops tabs, line breaks and stray characters at its ends, so look at what is left too.
+  try { const u = new URL(url); ends.push(u.href, u.pathname); } catch { /* not an address */ }
+  return ends.concat(ends.map((u) => { try { return decodeURIComponent(u); } catch { return u; } }));
 }
 
 type ScriptKind = false | "text" | "line";
