@@ -12,7 +12,7 @@ ARG LIGHTCRAFT_VERSION=0.23.0
 ARG PDFCRAFT_VERSION=0.21.1
 ARG VECTORCRAFT_VERSION=0.24.1
 ARG FILMCRAFT_VERSION=0.21.1
-ARG EFFECTCRAFT_VERSION=0.22.0
+ARG EFFECTCRAFT_VERSION=0.27.0
 # Additional ArtCraft-launcher apps. All but Craft Anything have the in-page agent API
 # (see the *_URL args below); Craft Anything has no control channel to drive.
 ARG CADCRAFT_VERSION=0.21.0
@@ -50,7 +50,7 @@ ARG FIGCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/dow
 ARG DECKCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/deckcraft-web-0.18.1-v0.18.1/deckcraft-web-0.18.1.zip"
 ARG SOUNDCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/soundcraft-web-0.21.0-v0.21.0/soundcraft-web-0.21.0.zip"
 ARG CADCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/cadcraft-web-0.21.0-v0.21.0/cadcraft-web-0.21.0.zip"
-ARG EFFECTCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/effectcraft-web-0.22.0-v0.22.0/effectcraft-web-0.22.0.zip"
+ARG EFFECTCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/effectcraft-web-0.27.0-v0.27.0/effectcraft-web-0.27.0.zip"
 ARG PHOTOCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/photocraft-web-0.5.0-main4-nobrand-0c72d95/photocraft-web-0.5.0-main4-nobrand.zip"
 ARG PDFCRAFT_URL="https://github.com/tedmelnick/craft-suite-railway/releases/download/pdfcraft-web-0.21.1-v0.21.1/pdfcraft-web-0.21.1.zip"
 # GridCraft, WordCraft, FigCraft, DeckCraft, CADCraft and (since 0.21.0) SoundCraft releases
@@ -70,7 +70,7 @@ ARG LIGHTCRAFT_SHA256=faacfa9880e271130ddb2fa7f732a0fa5c9a10ce9cabe1b9aa8b193b4e
 ARG PDFCRAFT_SHA256=fe9708d46af191aebb56f70eb32cf8b112b0b9452d17ae6ba3a8c4a8665fe748
 ARG VECTORCRAFT_SHA256=de31befd175476f252e3563b4b1fdc6c887d5842b33fb7d1f5fdf007dc7633aa
 ARG FILMCRAFT_SHA256=76ac2218397c3a1452dd3b9c7f434be1040820e9d4eff0d6c25f272276200854
-ARG EFFECTCRAFT_SHA256=bdde079fd585adaca18cc456a3ce5577039894c99429b59a0375d64824ced554
+ARG EFFECTCRAFT_SHA256=1ab5e26e1aee316f7bb7e8a2cdadcdec8cbf7f2d6f1f1f273c57b89e9d1b2cce
 ARG CADCRAFT_SHA256=196dcb94489b088079790378ee331765d7abf4738da262563ceb08019b408ee3
 ARG DECKCRAFT_SHA256=3196e537fcfab538aaa2e88584bc74e29bb584459b916ab584ac22fbafe32db5
 ARG GRIDCRAFT_SHA256=0ae1cc078775c692fcdb1f034367024d56f41cd143d9e47086f1b63796f07e4e
