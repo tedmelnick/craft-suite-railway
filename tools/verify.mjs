@@ -445,6 +445,33 @@ async function checkProjectKept(claude, page, session) {
   return problems;
 }
 
+// The other apps where a command could lose the open project or package for good, or crash the app with it.
+// [make something, look for it, commands that must be refused, one that must work]
+const KEEPS = {
+  filmcraft: [["file.newBin", { name: "Verify keep" }], ["project.inspect"], [["file.newProject", { name: "x" }], ["file.open", { path: "/verify.fcproj" }], ["file.openDemoProject"], ["file.newProjectFromTemplate", { template: "/x", force: true }], ["file.import", { paths: ["/x"], replace: true }]], ["file.save", { path: "/verify.fcproj" }]],
+  texturecraft: [["layer.add.paint", { name: "Verify keep" }], ["session.inspect"], [["project.sample"], ["ui.menu.invoke", { id: "project.sample" }]], null],
+  materialcraft: [["file.new", { name: "Verify keep" }], ["session.inspect"], [["file.newAtomicSample"], ["ui.menu.invoke", { id: "file.newAtomicSample" }]], null],
+  soundcraft: [["track.new", { name: "Verify keep" }], ["session.inspect", { detail: "full" }], [["file.export_sibelius"], ["file.send_to_sibelius"], ["file.print_score"], ["ui.menu.invoke", { path: "File > Send To... > Sibelius" }]], ["file.export_sibelius", { path: "/verify.musicxml" }]],
+};
+async function checkWorkKept(claude, page, session, app) {
+  const problems = [], [make, look, refuse, works] = KEEPS[app], run = ([command, params = {}]) => claude.ask("run_command", { command, params, session });
+  const made = await run(make);
+  if (!made.ok) return [`${make[0]} doesn't work: ${made.text.slice(0, 200)}`];
+  for (const c of refuse) {
+    const r = await run(c);
+    if (r.ok || !/denylist/.test(r.text)) problems.push(`${c[0]} wasn't refused: ${r.text.slice(0, 160)}`);
+    if (!await page.eval(`!!window.CraftRelayDenied(${JSON.stringify(c[0])}, ${JSON.stringify(c[1] ?? {})}, "${app}")`)) problems.push(`the page's own copy of the rules lets ${c[0]} through`);
+  }
+  if (app === "filmcraft") {
+    const put = await claude.ask("put_file", { name: "verify.fcproj", base64: "YQ==", session });
+    if (put.ok || !/replaces the open project/.test(put.text)) problems.push(`put_file of an .fcproj wasn't refused: ${put.text.slice(0, 160)}`);
+  }
+  const did = works && await run(works);
+  if (did && !did.ok) problems.push(`${works[0]} doesn't work: ${did.text.slice(0, 200)}`);
+  if (!/Verify keep/.test((await run(look)).text)) problems.push("the open work was lost");
+  return problems;
+}
+
 // --all: every other app opens, connects and lists its commands. One at a time, because some are large.
 async function checkEveryApp(step, browser, site, apps) {
   const claude = await startClaude(`${site.base}/relay/mcp`);
@@ -464,6 +491,7 @@ async function checkEveryApp(step, browser, site, apps) {
           if (!list.ok || list.text.length < 200) problems.push(`no command list: ${list.text.slice(0, 200)}`);
           else if (app === "effectcraft") problems.push(...await checkProjectKept(claude, page, session));
           else if (app === "vectorcraft") problems.push(...await checkPluginWorker(page));
+          else if (KEEPS[app]) problems.push(...await checkWorkKept(claude, page, session, app));
           await inPanel(page, 'r.querySelector(".fab").click()');
         }
         await page.picture(`app-${app}`);

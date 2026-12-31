@@ -87,12 +87,19 @@
   ];
   var DENY_APP = {
     effectcraft: /(^|[.:])(file\.(newproject|opendemoproject|open|openrecent)|templates\.create)$|^app\.(open|newproject)$/,
-    texturecraft: /(^|[.:])file\.new$/,
+    filmcraft: /(^|[.:])file\.(newproject|newprojectfromtemplate|opendemoproject|open)$/,
+    texturecraft: /(^|[.:])(file\.new|project\.sample)$/,
+    materialcraft: /(^|[.:])file\.newatomicsample$/,
     vectorcraft: /(^|[.:])ui\.actionset\.(clear|reset|replace|delete)$/,
     wordcraft: /(^|[.:])defaults\.reset$/,
     solidcraft: /(^|[.:])(file\.(open_in_easyprint|trash)|doc\.recovery_discard|document\.import|settings\.profile\.delete)$|(^|[.:])(ui\.(agent_chat|menupick|intent)$|assistant\.)/
   };
   function appParams(c, p, app) {
+    if (app === "filmcraft" && /(^|[.:])file\.import$/.test(c) && p.replace !== undefined && p.replace !== null && p.replace !== false) return c + " with replace (it would empty the open project)";
+    if (app === "soundcraft") {
+      if (/(^|[.:])file\.(export_sibelius|send_to_sibelius|print_score)$/.test(c) && (typeof p.path !== "string" || !p.path)) return c + " without a path (it would crash the app)";
+      if (/(^|[.:])ui\.menu\.invoke$/.test(c) && /sendto\W*sibelius/.test(String(p.path == null ? "" : p.path).toLowerCase().replace(/\s+/g, ""))) return c + " for Send To Sibelius (it would crash the app)";
+    }
     if (app !== "solidcraft") return null;
     if (/(^|[.:])(file\.new|doc\.open)$/.test(c) && p.new_tab !== true) return c + " without new_tab: true (it would replace the open design)";
     if (/(^|[.:])ui\.(documents|window)$/.test(c)) {
@@ -115,16 +122,17 @@
     for (i = 0; i < DENY_RULES.length; i++) if (DENY_RULES[i].test(c)) return c;
     return Object.prototype.hasOwnProperty.call(DENY_APP, app) && DENY_APP[app].test(c) && !addsOnly(c, params, app) ? c : null;
   }
-  /* A file on its way in: EffectCraft opens a dropped .ecproj in place of the open project, for good. */
+  /* A file on its way in: EffectCraft and FilmCraft open their own project files in place of the open project, for good. */
   function deniedImport(name, url, app) {
-    if (app !== "effectcraft") return null;
+    var type = app === "effectcraft" ? "ecproj" : app === "filmcraft" ? "fcproj" : null;
+    if (!type) return null;
     var names = typeof name === "string" && name ? [name] : [], i;
     if (!names.length && typeof url === "string") {
       names = [url, url.split(/[?#]/)[0]];
       try { var u = new URL(url); names.push(u.href, u.pathname); } catch (e) { /* not an address */ }
       for (i = names.length - 1; i >= 0; i--) { try { names.push(decodeURIComponent(names[i])); } catch (e) { /* not encoded */ } }
     }
-    for (i = 0; i < names.length; i++) if (/\.ecproj\s*$/i.test(names[i])) return "an .ecproj file replaces the open project";
+    for (i = 0; i < names.length; i++) if (new RegExp("\\." + type + "\\s*$", "i").test(names[i])) return "an ." + type + " file replaces the open project";
     return null;
   }
   function denied(cmd, params, app) {
@@ -388,13 +396,10 @@
     importFile: function (args) {
       // args: {name, base64, url}
       var nr = this.notReady(); if (nr) return Promise.reject(new Error(nr));
-      var kit = window.CraftRelayFileKit;
-      if (args.url) {
-        return window.filmcraft.importUrl(args.url, args.name || undefined);
-      }
-      var file = kit.toFile(args.name, args.base64);
-      if (/\.fcproj$/i.test(args.name)) return window.filmcraft.openProject(file);
-      return window.filmcraft.importFiles([file]);
+      var no = deniedImport(args.name, args.url, "filmcraft");
+      if (no) return Promise.reject(new Error("put_file refused in the page: " + no));
+      if (args.url) return window.filmcraft.importUrl(args.url, args.name || undefined);
+      return window.filmcraft.importFiles([window.CraftRelayFileKit.toFile(args.name, args.base64)]);
     }
   };
 

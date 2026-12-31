@@ -21,7 +21,7 @@ A change that breaks one of these needs the maintainer's clear yes first.
 | A token never goes in a web address, unless the person clicks "Connect the old way" for their own old relay | `bridge/loader.js`; the relay refuses such addresses | `npm test`, `/verify` |
 | Wrong logins are slowed down, but can't lock out the right token | `server/src/limits.ts` | `npm test` |
 | A malformed or oversized connection can't stop the relay | `server/src/index.ts` | `npm test` |
-| Commands that quit, close, revert or lose work for good are refused, also inside batches, menus and scripts, and so is a file that would replace the open project (EffectCraft), by the relay and again by the page | `server/src/denylist.ts` and its copy in `bridge/adapters.js` | `npm test`, `/verify` |
+| Commands that quit, close, revert or lose work for good are refused, also inside batches, menus and scripts, and so is a file that would replace the open project (EffectCraft, FilmCraft), by the relay and again by the page | `server/src/denylist.ts` and its copy in `bridge/adapters.js` | `npm test`, `/verify` |
 | Read-only mode stops edits, uploads and imports. Disconnect ends access at once and forgets the token. | `bridge/loader.js` | `/verify` |
 | Claude can't reach someone's home network, and can upload only to the shared shelf or a site the relay's owner listed | `server/src/urlpolicy.ts`, and `urlProblem` in `bridge/loader.js` | `npm test`, `/verify` |
 | The relay's log holds no tokens, file names, contents or full addresses | `log()` calls in `server/src/` | `npm test`, `/verify` |

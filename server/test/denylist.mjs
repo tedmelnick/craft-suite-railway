@@ -69,7 +69,7 @@ for (const [c, p] of allowed) {
   ok(`allowed by both: ${show(c, p)}`, relay(c, p) === null && page(c, p) === null, `relay ${relay(c, p)}, page ${page(c, p)}`);
 }
 
-ok("EffectCraft's file.newProject (replaces the open project) is refused there only", !!relay("file.newProject", {}, "effectcraft") && !!page("file.newProject", {}, "effectcraft") && !relay("file.newProject", {}, "filmcraft"));
+ok("EffectCraft's file.newProject (replaces the open project) is refused there only", !!relay("file.newProject", {}, "effectcraft") && !!page("file.newProject", {}, "effectcraft") && !relay("file.newProject", {}, "vectorcraft"));
 // Each app's own rules: [app, refused, allowed].
 const own = [
   ["effectcraft", [
@@ -87,13 +87,31 @@ const own = [
     ["ui.actionSet.reset", { mode: "append" }], ["action.batch", { commands: [{ command: "ui.actionSet.reset", params: { mode: "append" } }] }],
     ["ui.actionSet.load", { data: "{}" }], ["ui.actionSet.save", { set: 0 }], ["ui.actionSet.duplicate"], ["ui.action.play"], ["file.open", { path: "/a.svg" }],
   ]],
+  ["filmcraft", [
+    ["file.newProject", { name: "A" }], ["file.open", { path: "/a.fcproj" }], ["File.Open"], ["control:file.open"], ["file.openDemoProject"], ["file.newProjectFromTemplate", { template: "/t.fcproj" }], ["file.newProjectFromTemplate", { template: "/t.fcproj", force: true }],
+    ["file.import", { paths: ["/a.png"], replace: true }], ["file.import", { paths: [], replace: "true" }], ["file.import", { paths: [], replace: 1 }],
+    ["command.batch", { commands: [{ command: "file.newBin" }, { command: "file.import", params: { paths: ["/a.png"], replace: true } }] }], ["command.batch", { steps: [["file.openDemoProject", {}]] }], ["ui.menu.invoke", { id: "file.newProject" }],
+  ], [
+    ["file.import", { paths: ["/a.png"] }], ["file.import", { paths: ["/a.png"], replace: false }], ["file.import", { paths: ["/a.png"], replace: null }], ["file.newBin", { name: "A" }], ["file.save", { path: "/a.fcproj" }],
+    ["file.saveAsTemplate", { name: "A" }], ["file.templates"], ["sequence.open", { item: 1 }], ["project.inspect"], ["mediaBrowser.import", { paths: ["/a.png"] }],
+  ]],
+  ["texturecraft", [["project.sample"], ["file.new"], ["project.new", { mesh: "cube" }], ["ui.menu.invoke", { id: "project.sample" }], ["engine.batch", { commands: [{ command: "project.sample" }] }]], [["layer.add.paint"], ["textureSet.select", { ts: 1 }], ["file.save"], ["edit.undo"]]],
+  ["materialcraft", [["file.newAtomicSample"], ["ui.menu.invoke", { id: "file.newAtomicSample" }], ["engine.batch", { commands: [{ command: "file.newAtomicSample" }] }]], [["file.newPackage", { name: "A" }], ["file.new", { name: "A" }], ["graph.delete", { graph: 0 }]]],
+  ["soundcraft", [
+    ["file.export_sibelius"], ["file.send_to_sibelius", {}], ["file.print_score", { path: null }], ["file.print_score", { path: "" }], ["file.export_sibelius", { path: 1 }], ["File.Print_Score"], ["ui.menu.invoke", { path: "File > Send To... > Sibelius" }],
+    ["ui.menu.invoke", { path: "file>send to…>sibelius" }], ["ui.menu.invoke", { id: "file.send_to_sibelius" }], ["command.batch", { commands: [{ command: "track.new" }, { command: "file.print_score" }] }],
+  ], [
+    ["file.export_sibelius", { path: "/a.musicxml" }], ["file.send_to_sibelius", { path: "/a.musicxml" }], ["file.print_score", { path: "/a.svg" }], ["command.batch", { commands: [{ command: "file.print_score", params: { path: "/a.svg" } }] }],
+    ["ui.menu.invoke", { path: "File > Export > Sibelius..." }], ["ui.menu.invoke", { path: "File > Print Score..." }], ["track.new", { name: "Sibelius" }],
+  ]],
   ["wordcraft", [["defaults.reset"], ["command.batch", { commands: [{ command: "defaults.reset" }] }]], [["para.reset"], ["picture.reset"], ["file.open", { path: "/a.docx" }]]],
 ];
 for (const [app, no, yes] of own) {
   for (const [c, p] of no) ok(`${app}, refused by both: ${show(c, p)}`, !!relay(c, p, app) && !!page(c, p, app), `relay ${relay(c, p, app)}, page ${page(c, p, app)}`);
   for (const [c, p] of yes) ok(`${app}, allowed by both: ${show(c, p)}`, relay(c, p, app) === null && page(c, p, app) === null, `relay ${relay(c, p, app)}, page ${page(c, p, app)}`);
 }
-ok("those rules leave other apps alone", ["file.open", "file.openRecent", "ui.actionSet.clear", "defaults.reset"].every((c) => relay(c, {}, "filmcraft") === null && page(c, {}, "filmcraft") === null));
+ok("those rules leave other apps alone", ["file.open", "file.openRecent", "file.newProject", "ui.actionSet.clear", "defaults.reset", "project.sample", "file.newAtomicSample", "file.print_score"].every((c) => relay(c, {}, "gridcraft") === null && page(c, {}, "gridcraft") === null));
+ok("... file.import with replace too", relay("file.import", { replace: true }, "photocraft") === null && page("file.import", { replace: true }, "photocraft") === null);
 ok("DENYLIST still refuses Reset Actions in append mode", !!new Denylist("ui.actionset").checkCall("ui.actionSet.reset", { mode: "append" }, "vectorcraft"));
 
 // put_file: a dropped .ecproj replaces EffectCraft's open project. [name, url, refused]
@@ -107,6 +125,12 @@ for (const [name, url, no] of files) {
   const a = list.checkImport(name, url, "effectcraft"), b = window.CraftRelayDeniedImport(name, url, "effectcraft");
   ok(`EffectCraft, put_file ${no ? "refused" : "allowed"} by both: ${JSON.stringify([name, url])}`, !!a === no && !!b === no, `relay ${a}, page ${b}`);
 }
+for (const [name, url, no] of files) {
+  const film = (s) => (s === null ? null : s.replace(/ecp/g, "fcp").replace(/ECP/g, "FCP").replace(/\.ec\r/, ".fc\r").replace("%2Eecp", "%2Efcp"));
+  const a = list.checkImport(film(name), film(url), "filmcraft"), b = window.CraftRelayDeniedImport(film(name), film(url), "filmcraft");
+  ok(`FilmCraft, put_file ${no ? "refused" : "allowed"} by both: ${JSON.stringify([film(name), film(url)])}`, !!a === no && !!b === no, `relay ${a}, page ${b}`);
+}
+ok("put_file takes an .fcproj name in other apps", list.checkImport("a.fcproj", null, "effectcraft") === null && window.CraftRelayDeniedImport("a.fcproj", null, "effectcraft") === null);
 ok("put_file takes an .ecproj name in other apps", list.checkImport("a.ecproj", null, "filmcraft") === null && window.CraftRelayDeniedImport("a.ecproj", null, "filmcraft") === null);
 
 const solidDenied = [

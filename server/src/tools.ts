@@ -286,7 +286,7 @@ export function buildServer(registry: TabRegistry, denylist: Denylist, log: (ev:
       }
       const tab = registry.resolveTarget(session);
       const refused = denylist.checkImport(name, url, tab.app);
-      if (refused) return errResult(`put_file refused: ${refused}, unsaved changes and undo history included. The user can open it in the app. To add it to the open project instead, put the file under another name (project.bin), then run file.importProject with that path.`);
+      if (refused) return errResult(`put_file refused: ${refused}, unsaved changes and undo history included. The user can open it in the app.${tab.app === "effectcraft" ? " To add it to the open project instead, put the file under another name (project.bin), then run file.importProject with that path." : ""}`);
       try {
         const result = (await registry.call(tab.sessionId, "put_file", {
           name: name ?? null, base64: base64 ?? null, url: url ?? null, allowListed,

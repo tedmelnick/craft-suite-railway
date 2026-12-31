@@ -6,6 +6,24 @@ All notable changes to the Craft Suite are recorded here, newest first.
 uses that entry as the notes of the GitHub release. Write the entry, then run
 `Release.bat patch`, `minor` or `major`.
 
+## [0.15.1] - 2026-12-31
+
+Claude's commands can no longer replace the project you have open in FilmCraft, TextureCraft or MaterialCraft,
+or crash SoundCraft with a score export. The relay changes from version 8 to version 10 (9 was never released). If you run your own
+relay, update it: the ⦿ panel tells you when it is behind.
+
+### Changed
+
+- FilmCraft: the relay and the page refuse everything that swaps your open project for another one or empties
+  it, because undo can't bring it back: a new project, opening a project or the demo project, starting one from
+  a template, an import that replaces what is there, and sending in an `.fcproj` file. FilmCraft has no way to
+  add a project to the open one, so open or start projects yourself; Claude can then edit them.
+- TextureCraft: Claude can't open the sample project over yours.
+- MaterialCraft: Claude can't start the atomic sample, which replaces the package you are in. It can still add a
+  new package beside it.
+- SoundCraft: Claude can export or print a score only with a file path. Without one, the browser version crashes
+  and unsaved work is lost.
+
 ## [0.15.0] - 2026-12-30
 
 VectorCraft moves from 0.24.1 to 0.27.0. The relay restarts, but it is unchanged (version 8).

@@ -175,7 +175,7 @@ the tab visible; in a hidden tab, commands wait until the relay's 20-second time
 
 **Safety:** token-protected MCP; origin-checked, token-gated bridge connections; a
 denylist of commands that quit, close, revert or lose work for good (or, in SolidCraft, send the
-model to an outside company), and of files that would replace EffectCraft's open project, also when they are inside
+model to an outside company), and of files that would replace the open project in EffectCraft or FilmCraft, also when they are inside
 a batch, menu, macro or script (deletes you can undo are allowed; raw clicks and key presses
 can't be checked, so use read-only mode to block those); a read-only switch and Disconnect in the page; 10
 calls a second, 20-second timeout, at most 20 tabs (MAX_TABS; a reloaded tab reuses its slot); no parameters or images in relay

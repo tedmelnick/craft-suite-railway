@@ -64,7 +64,7 @@ async function openPage(relay, { local = {}, session = {}, elements = {}, app = 
   // Reconnects normally wait a second or more; shorten long waits so several fit in a test.
   const quick = (f, ms) => { if (ms >= 1000) waits.push(ms); return setTimeout(f, ms >= 1000 ? 5 : ms); };
   vm.runInNewContext(adapters + "\n" + loader, { window, document, location, localStorage, sessionStorage, WebSocket: WS, setTimeout: quick, clearTimeout, setInterval: () => 0, clearInterval() {},
-    fetch: async () => ({ json: async () => ({ lightcraft: "v0.22.0", effectcraft: "v0.27.0" }) }), console: { log() {} }, performance, URL, URLSearchParams, atob, btoa, TextEncoder, Blob, HTMLAnchorElement: class {},
+    fetch: async () => ({ json: async () => ({ lightcraft: "v0.22.0", effectcraft: "v0.27.0", filmcraft: "v0.21.1" }) }), console: { log() {} }, performance, URL, URLSearchParams, atob, btoa, TextEncoder, Blob, HTMLAnchorElement: class {},
     indexedDB: { open: () => ({}) }, BroadcastChannel: class { postMessage() {} }, encodeURIComponent, decodeURIComponent });
   await tick();
   const btn = (t) => body.find((e) => e.tagName === "button" && e._text === t);
@@ -180,6 +180,17 @@ await tell("e2e", "put_file", { name: null, base64: null, url: "https://x.exampl
 ok("... a stray % in it is kept, and an address without one gives a plain name", given.slice(1).join() === "100%.png,download", given.join());
 said = await tell("e3", "run_batch", { commands: [{ command: "comp.new" }, { command: "file.open", params: { path: "/a.ecproj" } }] });
 ok("... and a batch that opens a project, before any of it runs", said?.ok === false && /denylist/.test(said.error) && !ran.length, JSON.stringify(said));
+
+// The same for FilmCraft, whose page used to open an .fcproj itself.
+const film = [];
+p = await openPage(() => 8, { app: "filmcraft", api: { execute: async (c) => { film.push(c); }, openProject: async () => { film.push("openProject"); }, importFiles: async (f) => { film.push("importFiles"); }, importUrl: async () => { film.push("importUrl"); } } });
+await p.connect("/relay");
+for (const [id, args] of [["f1", { name: "a.fcproj", base64: "YQ==", url: null }], ["f2", { name: null, base64: null, url: "https://shelf/a.fcproj" }]]) {
+  said = await tell(id, "put_file", args);
+  ok(`the page itself refuses an .fcproj ${args.url ? "from the shelf" : "file"}`, said?.ok === false && /replaces the open project/.test(said.error) && !film.length, JSON.stringify([said, film]));
+}
+said = await tell("f3", "run_command", { command: "file.import", params: { paths: ["/a.png"], replace: true } });
+ok("... and an import with replace", said?.ok === false && /denylist/.test(said.error) && !film.length, JSON.stringify([said, film]));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

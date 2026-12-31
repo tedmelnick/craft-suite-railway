@@ -50,7 +50,11 @@ const APP_RULES: Record<string, RegExp> = {
   // their spellings in script text. Found by running every EffectCraft 0.27 command, so look again when it
   // is updated. file.importProject adds a project to the open one and can be undone.
   effectcraft: /(^|[.:])(file\.(newproject|opendemoproject|open|openrecent)|templates\.create)$|^app\.(open|newproject)$/,
-  texturecraft: /(^|[.:])file\.new$/,         // replaces the open project, no undo
+  // The same in the other apps that hold one project (tested with FilmCraft 0.21, TextureCraft 0.3 and
+  // MaterialCraft 0.1: look again when one is updated). FilmCraft has no command that adds a project.
+  filmcraft: /(^|[.:])file\.(newproject|newprojectfromtemplate|opendemoproject|open)$/,
+  texturecraft: /(^|[.:])(file\.new|project\.sample)$/,
+  materialcraft: /(^|[.:])file\.newatomicsample$/,       // replaces the active package; file.newPackage adds one
   // Every set in the Actions panel, or the chosen ones, gone with no undo step (see addsOnly).
   vectorcraft: /(^|[.:])ui\.actionset\.(clear|reset|replace|delete)$/,
   wordcraft: /(^|[.:])defaults\.reset$/,      // deletes the user's Normal template
@@ -60,10 +64,18 @@ const APP_RULES: Record<string, RegExp> = {
   solidcraft: /(^|[.:])(file\.(open_in_easyprint|trash)|doc\.recovery_discard|document\.import|settings\.profile\.delete)$|(^|[.:])(ui\.(agent_chat|menupick|intent)$|assistant\.)/,
 };
 
-/** SolidCraft: commands that lose work only when asked in a certain way. In its own tab
- *  (new_tab: true) file.new and doc.open leave the open design alone; otherwise they
- *  replace it, unsaved changes and undo history included. */
+/** Commands that lose work only when asked in a certain way.
+ *  FilmCraft: an import with replace empties the project first, even when the import then fails.
+ *  SoundCraft: a score export with no path crashes the browser build, and unsaved work with it.
+ *  SolidCraft: in its own tab (new_tab: true) file.new and doc.open leave the open design alone;
+ *  otherwise they replace it, unsaved changes and undo history included. */
 function appParams(c: string, p: Record<string, unknown>, app: string): string | null {
+  if (app === "filmcraft" && /(^|[.:])file\.import$/.test(c) && p.replace !== undefined && p.replace !== null && p.replace !== false) return `${c} with replace (it would empty the open project)`;
+  if (app === "soundcraft") {
+    if (/(^|[.:])file\.(export_sibelius|send_to_sibelius|print_score)$/.test(c) && (typeof p.path !== "string" || !p.path)) return `${c} without a path (it would crash the app)`;
+    // Menu items go by their label here. The other two score items ask for a file first.
+    if (/(^|[.:])ui\.menu\.invoke$/.test(c) && /sendto\W*sibelius/.test(String(p.path ?? "").toLowerCase().replace(/\s+/g, ""))) return `${c} for Send To Sibelius (it would crash the app); use file.export_sibelius with a path`;
+  }
   if (app !== "solidcraft") return null;
   if (/(^|[.:])(file\.new|doc\.open)$/.test(c) && p.new_tab !== true) return `${c} without new_tab: true (it would replace the open design)`;
   if (/(^|[.:])ui\.(documents|window)$/.test(c)) {
@@ -101,14 +113,16 @@ export class Denylist {
     if (RULES.some((r) => r.test(c))) return c;
     const own = Object.hasOwn(APP_RULES, app) ? APP_RULES[app] : null;
     if (!own?.test(c) || addsOnly(c, params, app)) return null;
+    if (app === "filmcraft") return `${c}; it replaces the open project for good, so the user has to do it in the app`;
     return app === "effectcraft" && /open(recent)?$/.test(c) ? `${c}; file.importProject adds a project to the open one instead` : c;
   }
 
-  /** Checks a file on its way into an app. EffectCraft opens a dropped .ecproj in place of the
-   *  open project, for good. Every other file type is added to what is open. */
+  /** Checks a file on its way into an app. EffectCraft and FilmCraft open their own project files in
+   *  place of the open project, for good. Every other file type is added to what is open. */
   checkImport(name: unknown, url: unknown, app = ""): string | null {
-    if (app !== "effectcraft") return null;
-    return importNames(name, url).some((n) => /\.ecproj\s*$/i.test(n)) ? "an .ecproj file replaces the open project" : null;
+    const type = app === "effectcraft" ? "ecproj" : app === "filmcraft" ? "fcproj" : null;
+    if (!type) return null;
+    return importNames(name, url).some((n) => new RegExp(`\\.${type}\\s*$`, "i").test(n)) ? `an .${type} file replaces the open project` : null;
   }
 
   /** Checks a command and everything its parameters would run. */
